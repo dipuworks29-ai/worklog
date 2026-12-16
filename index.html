@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b365d">
+  <title>Work Log AI</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="hdr-title">
+    <h1>Work Log AI</h1>
+  </div>
+  <div class="hdr-right">
+    <span class="badge timer" id="timerBadge" style="display:none">⏱ 25:00</span>
+    <span class="badge" id="aiBadge">Smart AI · 0 MB</span>
+    <span class="badge" id="net">…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ========== LOG ========== -->
+  <section id="v-log" class="view on">
+    <div class="card queue" id="queueCard" style="display:none">
+      <div class="subhdr" style="margin:0 0 6px">
+        <b id="queueText"></b>
+        <button class="ghost sm" id="btnSyncNow" type="button">Sync now</button>
+      </div>
+      <p class="muted" style="margin:0">Saved safely on this phone. Syncs to Google Sheets when online.</p>
+    </div>
+
+    <div class="card reminder-card" id="reminderBanner" style="display:none">
+      <div class="subhdr" style="margin:0">
+        <span id="reminderBannerText" style="font-size:13px;font-weight:600"></span>
+        <button class="ghost sm" id="btnDismissReminder" type="button">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Today at a glance -->
+    <div class="glance">
+      <button type="button" class="glance-btn" data-jump="stats"><b id="glToday">0</b><span>Today</span></button>
+      <button type="button" class="glance-btn" data-jump="tasks"><b id="glOpen">0</b><span>Open</span></button>
+      <button type="button" class="glance-btn" data-jump="track:habits"><b id="glHabits">0/0</b><span>Habits</span></button>
+      <button type="button" class="glance-btn" data-jump="stats"><b id="glStreak">0d</b><span>Streak</span></button>
+    </div>
+
+    <!-- AI Smart Capture -->
+    <div class="card ai-card">
+      <div class="subhdr">
+        <h2>✦ AI Quick Capture</h2>
+        <span class="muted" id="aiParseMeta">Type, paste multiple lines, or speak</span>
+      </div>
+      <div class="chips" id="presetChips">
+        <button type="button" class="chip" data-preset="Sent update to ">Sent update</button>
+        <button type="button" class="chip" data-preset="Followed up with ">Follow-up</button>
+        <button type="button" class="chip" data-preset="Meeting with ">Meeting</button>
+        <button type="button" class="chip" data-preset="Blocked on ">Blocker</button>
+        <button type="button" class="chip" data-preset="Note: ">Idea / Note</button>
+      </div>
+      <textarea id="aiRaw" style="min-height:68px" placeholder="e.g. Sent jury list to Hardik sir for SFIC, pending his ok. Also called Saksham team for H-West survey."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="btnAiFill">✦ AI Fill</button>
+        <button type="button" class="ghost shrink" id="btnVoice" title="Voice input">🎤 Speak</button>
+        <button type="button" class="ghost shrink" id="btnAsNote" title="Save directly as Quick Note">✎ Note</button>
+      </div>
+    </div>
+
+    <!-- Batch Multi-Task Preview (shown when AI detects 2+ tasks) -->
+    <div class="card ai-card" id="batchPreviewCard" style="display:none">
+      <div class="subhdr">
+        <h2>Batch Drafts (<span id="batchCount">0</span>)</h2>
+        <button type="button" class="ghost sm" id="btnCancelBatch">Cancel</button>
+      </div>
+      <div id="batchList"></div>
+      <div style="height:10px"></div>
+      <button type="button" class="ok" id="btnSaveBatch">Save All Entries</button>
+    </div>
+
+    <!-- Structured Work Log Form -->
+    <form class="card" id="form" autocomplete="off">
+      <label for="desc">What did you do? *</label>
+      <textarea id="desc" required placeholder="Clean description (AI fills this or type directly)"></textarea>
+
+      <label for="project">Project *</label>
+      <div class="chips" id="recentProjChips"></div>
+      <select id="project" required></select>
+
+      <label for="pillar">Major pillar</label>
+      <select id="pillar"></select>
+
+      <div class="row">
+        <div><label for="status">Status</label><select id="status"></select></div>
+        <div><label for="date">Date</label><input type="date" id="date"></div>
+      </div>
+
+      <details id="moreDetails">
+        <summary>More details (optional)</summary>
+        <label for="role">My role</label><select id="role"></select>
+        <label for="raisedBy">Raised / requested by</label><input id="raisedBy" placeholder="Dipraj">
+        <label for="input">Input data / source</label><input id="input">
+        <label for="action">Action / method used</label><input id="action">
+        <label for="output">Output / artifact</label><input id="output">
+        <label for="remarks">Next action / remarks</label><input id="remarks">
+      </details>
+
+      <div style="height:12px"></div>
+      <button type="submit">Save entry</button>
+      <p class="muted" id="nextId" style="text-align:center;margin:8px 0 0"></p>
+    </form>
+  </section>
+
+  <!-- ========== TASKS & FOLLOW-UPS ========== -->
+  <section id="v-tasks" class="view">
+    <div class="seg" id="segTasks">
+      <button type="button" class="on" data-tmode="all">All Open (<span id="openTasksCount">0</span>)</button>
+      <button type="button" data-tmode="followup">Waiting On / Follow-ups (<span id="followupCount">0</span>)</button>
+    </div>
+
+    <div class="card ai-card" id="followUpBox" style="display:none">
+      <div class="subhdr">
+        <h2>✉ AI Follow-up Draft</h2>
+        <button type="button" class="ghost sm" id="btnCloseFollowUp">Close</button>
+      </div>
+      <textarea id="followUpText" style="min-height:74px"></textarea>
+      <div style="height:8px"></div>
+      <button type="button" id="btnCopyFollowUp">Copy message for WhatsApp / Email</button>
+    </div>
+
+    <div class="card">
+      <div class="subhdr">
+        <h2 id="tasksHeader">Open Items</h2>
+        <button class="ghost sm" id="btnRefreshTasks" type="button">Refresh</button>
+      </div>
+      <input id="taskSearch" placeholder="Search tasks, ID, person, or remarks…">
+      <div class="row" style="margin-top:8px">
+        <select id="taskFilterProject"><option value="">All projects</option></select>
+        <select id="taskFilterStatus">
+          <option value="">All open statuses</option>
+          <option value="Open">Open</option>
+          <option value="In progress">In progress</option>
+          <option value="Blocked">Blocked</option>
+        </select>
+      </div>
+    </div>
+    <div class="card" id="tasksList">
+      <p class="muted">No open tasks loaded yet.</p>
+    </div>
+  </section>
+
+  <!-- ========== TRACK (FOCUS, HABITS, NOTES) ========== -->
+  <section id="v-track" class="view">
+    <div class="seg" id="segTrack">
+      <button type="button" class="on" data-sub="focus">Focus & Day</button>
+      <button type="button" data-sub="habits">Habits</button>
+      <button type="button" data-sub="notes">Notes & Ideas</button>
+    </div>
+
+    <!-- Sub-view: Focus Timer + Top 3 MITs + Mood/Energy -->
+    <div id="sub-focus">
+      <div class="card">
+        <div class="subhdr">
+          <h2>Focus Timer (Auto-Log)</h2>
+          <span class="muted" id="timerStateLbl">Ready</span>
+        </div>
+        <div class="timer-display" id="timerDisplay">25:00</div>
+        <select id="timerProj" style="margin-bottom:8px"></select>
+        <div class="row">
+          <button type="button" class="ghost sm" id="btnTimer15">15m</button>
+          <button type="button" class="sm" id="btnTimer25">25m Focus</button>
+          <button type="button" class="ghost sm" id="btnTimer45">45m</button>
+          <button type="button" class="danger sm" id="btnTimerStop" style="display:none">Stop</button>
+        </div>
+        <button type="button" class="ok" id="btnTimerLog" style="display:none;margin-top:8px">✓ Log Focus Session</button>
+      </div>
+
+      <div class="card">
+        <h2>Today's Top 3 Priorities</h2>
+        <div class="mit-row"><input type="checkbox" id="mit1Done"><input id="mit1" placeholder="Priority #1 (most important)"></div>
+        <div class="mit-row"><input type="checkbox" id="mit2Done"><input id="mit2" placeholder="Priority #2"></div>
+        <div class="mit-row"><input type="checkbox" id="mit3Done"><input id="mit3" placeholder="Priority #3"></div>
+
+        <label>Mood (1–5)</label>
+        <div class="scale-row" id="moodScale">
+          <button type="button" class="scale-btn" data-val="1">1 😞</button>
+          <button type="button" class="scale-btn" data-val="2">2 😐</button>
+          <button type="button" class="scale-btn" data-val="3">3 🙂</button>
+          <button type="button" class="scale-btn" data-val="4">4 😄</button>
+          <button type="button" class="scale-btn" data-val="5">5 🔥</button>
+        </div>
+
+        <label>Energy (1–5)</label>
+        <div class="scale-row" id="energyScale">
+          <button type="button" class="scale-btn" data-val="1">1</button>
+          <button type="button" class="scale-btn" data-val="2">2</button>
+          <button type="button" class="scale-btn" data-val="3">3</button>
+          <button type="button" class="scale-btn" data-val="4">4</button>
+          <button type="button" class="scale-btn" data-val="5">5</button>
+        </div>
+
+        <label for="dayReflection">Wins / Reflection</label>
+        <textarea id="dayReflection" style="min-height:60px" placeholder="What went well today? What to improve tomorrow?"></textarea>
+        <div style="height:10px"></div>
+        <button type="button" id="btnSaveCheckin">Save Today's Check-in</button>
+      </div>
+    </div>
+
+    <!-- Sub-view: Habits -->
+    <div id="sub-habits" style="display:none">
+      <div class="card">
+        <div class="subhdr">
+          <h2>Today's Check-in</h2>
+          <span class="muted" id="habitDateLbl"></span>
+        </div>
+        <div id="habitsList">
+          <p class="muted">Add your daily habits or routines below.</p>
+        </div>
+      </div>
+
+      <form class="card" id="habitForm">
+        <h2>Add Habit / Routine</h2>
+        <label for="habitName">Habit name</label>
+        <input id="habitName" required placeholder="e.g. End-of-day log, Deep work 2h, Reading">
+        <div class="row">
+          <div><label for="habitTarget">Target</label><input id="habitTarget" value="Daily"></div>
+          <div><label for="habitTime">Reminder time</label><input type="time" id="habitTime"></div>
+        </div>
+        <div style="height:12px"></div>
+        <button type="submit" class="ghost">Add habit</button>
+      </form>
+    </div>
+
+    <!-- Sub-view: Notes -->
+    <div id="sub-notes" style="display:none">
+      <form class="card" id="noteForm">
+        <h2>Quick Note / Idea / Personal</h2>
+        <div class="row">
+          <div>
+            <label for="noteCat">Category</label>
+            <select id="noteCat">
+              <option>Idea</option>
+              <option>Personal</option>
+              <option>Meeting</option>
+              <option>Follow-up</option>
+              <option>Reference</option>
+            </select>
+          </div>
+          <div>
+            <label for="noteProj">Project (optional)</label>
+            <select id="noteProj"></select>
+          </div>
+        </div>
+        <label for="noteTitle">Title (optional)</label>
+        <input id="noteTitle" placeholder="Short headline">
+        <label for="noteBody">Note *</label>
+        <textarea id="noteBody" required style="min-height:72px" placeholder="Capture an idea, reminder, or personal note offline…"></textarea>
+        <div style="height:10px"></div>
+        <button type="submit">Save note</button>
+      </form>
+
+      <div class="card">
+        <div class="subhdr">
+          <h2>Saved Notes (<span id="notesCount">0</span>)</h2>
+          <select id="noteFilterCat" class="shrink" style="padding:6px 8px;font-size:12px">
+            <option value="">All</option>
+            <option>Idea</option>
+            <option>Personal</option>
+            <option>Meeting</option>
+            <option>Follow-up</option>
+            <option>Reference</option>
+          </select>
+        </div>
+        <div id="notesList"><p class="muted">No notes yet.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== AI & STATS ========== -->
+  <section id="v-stats" class="view">
+    <!-- Offline Ask AI -->
+    <div class="card ai-card">
+      <div class="subhdr">
+        <h2>✦ Ask AI (Offline Search & Q&A)</h2>
+        <span class="muted" id="aiAskMeta">0 MB ready</span>
+      </div>
+      <div class="chips" id="aiAskChips">
+        <button type="button" class="chip" data-q="What did I do today?">Today's logs</button>
+        <button type="button" class="chip" data-q="What is pending or blocked?">Pending / Blocked</button>
+        <button type="button" class="chip" data-q="How are my habits today?">Habit check</button>
+        <button type="button" class="chip" data-q="Show my ideas and notes">My notes</button>
+      </div>
+      <div class="row">
+        <input id="aiAskInput" placeholder="Ask about any project, person, task, or habit…">
+        <button type="button" class="shrink" id="btnAskAI">Ask</button>
+      </div>
+      <pre class="report-box" id="aiAskOutput" style="display:none"></pre>
+    </div>
+
+    <!-- AI Summaries -->
+    <div class="card">
+      <div class="subhdr">
+        <h2>AI Summaries & Reports</h2>
+        <span class="muted" id="reportEngineLbl">Offline ready</span>
+      </div>
+      <div class="row">
+        <button type="button" id="btnDailySummary">Today's Summary</button>
+        <button type="button" class="ghost" id="btnWeeklyReport">Weekly Report</button>
+      </div>
+      <pre class="report-box" id="reportOutput" style="display:none"></pre>
+      <div class="row" id="reportActions" style="display:none;margin-top:8px">
+        <button type="button" class="ghost sm" id="btnCopyReport">Copy text</button>
+        <button type="button" class="ghost sm" id="btnSaveReportNote">Save to Notes</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><b id="kToday">–</b><span>Logged today</span></div>
+      <div class="kpi"><b id="kWeek">–</b><span>Last 7 days</span></div>
+      <div class="kpi"><b id="kOpen">–</b><span>Open / in progress / blocked</span></div>
+      <div class="kpi"><b id="kStreak">–</b><span>Day streak</span></div>
+    </div>
+    <div class="card"><h2>Entries per day (last 14 days)</h2><div class="bars14" id="bars14"></div><div class="axis" id="axis14"></div></div>
+    <div class="card"><h2>Where your time went (last 30 days)</h2><div id="byProject"></div></div>
+    <div class="card"><h2>Open items by project</h2><div id="openByProject"></div></div>
+
+    <div class="card">
+      <div class="subhdr">
+        <h2>Searchable History</h2>
+        <button class="ghost sm" id="btnRefreshStats" type="button">Sync</button>
+      </div>
+      <input id="historySearch" placeholder="Search recent + queued logs…" style="margin-bottom:8px">
+      <div id="recent"></div>
+    </div>
+    <p class="muted" id="statsAge" style="text-align:center"></p>
+  </section>
+
+  <!-- ========== SETTINGS ========== -->
+  <section id="v-settings" class="view">
+    <div class="card">
+      <h2>Connect to your Google Sheet</h2>
+      <label for="sUrl">Web app URL (ends in /exec)</label>
+      <input id="sUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <label for="sToken">App token</label>
+      <input id="sToken" placeholder="from setup() log">
+      <div style="height:12px"></div>
+      <button type="button" id="btnSaveSettings">Save and test</button>
+      <p class="muted" id="sResult"></p>
+    </div>
+
+    <div class="card ai-card">
+      <h2>Offline AI & Space Manager</h2>
+      <p class="muted" id="storageStatus" style="margin:0 0 8px">Checking browser storage & WebGPU…</p>
+      <label for="aiModelSelect">Active AI Engine</label>
+      <select id="aiModelSelect"></select>
+      <div class="prog-wrap" id="aiProgWrap" style="display:none"><div class="prog-bar" id="aiProgBar"></div></div>
+      <p class="muted" id="aiStatusText" style="margin:6px 0 10px"></p>
+      <div class="row">
+        <button type="button" id="btnLoadLLM">Enable / Download Selected</button>
+        <button type="button" class="danger shrink" id="btnClearLLM" title="Free phone storage">Free Space</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Appearance, Defaults & Reminders</h2>
+      <label for="themeSelect">Theme</label>
+      <select id="themeSelect">
+        <option value="auto">System Auto</option>
+        <option value="light">Light Mode</option>
+        <option value="dark">Dark Mode</option>
+      </select>
+      <label for="dRole">Default role</label><select id="dRole"></select>
+      <label for="dStatus">Default status</label><select id="dStatus"></select>
+      <label for="dReminder">Daily log reminder time</label>
+      <div class="row">
+        <input type="time" id="dReminder">
+        <button type="button" class="ghost shrink" id="btnEnableNotifs">Allow Alerts</button>
+      </div>
+      <div style="height:12px"></div>
+      <button type="button" class="ghost" id="btnSaveDefaults">Save defaults</button>
+    </div>
+
+    <div class="card">
+      <h2>Backup & Export (Offline Safe)</h2>
+      <div class="row">
+        <button type="button" class="ghost" id="btnExportJson">Export JSON</button>
+        <button type="button" class="ghost" id="btnExportCsv">Export Logs CSV</button>
+      </div>
+    </div>
+
+    <p class="muted" style="text-align:center">Work Log AI v2.1 · Offline-first PWA synced with Google Sheets</p>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-v="log"><span class="ico">✎</span>Log</button>
+  <button data-v="tasks"><span class="ico">☑</span>Tasks</button>
+  <button data-v="track"><span class="ico">✦</span>Track</button>
+  <button data-v="stats"><span class="ico">▤</span>AI & Stats</button>
+  <button data-v="settings"><span class="ico">⚙</span>Settings</button>
+</nav>
+<div id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
