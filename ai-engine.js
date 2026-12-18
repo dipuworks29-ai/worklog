@@ -182,6 +182,19 @@ export function seedMemoryFromSheet(entries) {
   saveMemory(mem);
 }
 
+export function importTrainedMemory(aiMemoryObj, overwrite = false) {
+  if (!aiMemoryObj || !aiMemoryObj.tokens) return 0;
+  const mem = overwrite ? { tokens: {} } : loadMemory();
+  for (const [tok, pmap] of Object.entries(aiMemoryObj.tokens)) {
+    if (!mem.tokens[tok]) mem.tokens[tok] = {};
+    for (const [proj, cnt] of Object.entries(pmap || {})) {
+      mem.tokens[tok][proj] = Math.max(mem.tokens[tok][proj] || 0, Number(cnt) || 1);
+    }
+  }
+  saveMemory(mem);
+  return Object.keys(mem.tokens).length;
+}
+
 // ============================================================================
 // Instant Smart Parser (0 MB, Zero Latency)
 // ============================================================================
@@ -389,75 +402,203 @@ export function smartParseNote(rawText, meta, defaults = {}) {
 }
 
 // ============================================================================
-// Hybrid Parser: Runs WebLLM when loaded, falls back seamlessly to Smart AI
+// Unified AI Completion Router: Cloud (Gemini/ChatGPT/Claude) -> WebLLM -> 0 MB
 // ============================================================================
 
-export async function parseNoteWithAI(rawText, meta, defaults = {}, preferredModelId = 'smart-0mb', onProgress) {
+export const CLOUD_PROVIDERS = [
+  { id: 'none', label: 'Off (Free Offline AI only)', defaultModel: '' },
+  { id: 'gemini', label: 'Google Gemini (Free API Key)', defaultModel: 'gemini-2.5-flash' },
+  { id: 'groq', label: 'Groq Llama 3.3 (Free API Key)', defaultModel: 'llama-3.3-70b-versatile' },
+  { id: 'openai', label: 'OpenAI ChatGPT', defaultModel: 'gpt-4o-mini' },
+  { id: 'claude', label: 'Anthropic Claude', defaultModel: 'claude-haiku-4-5' }
+];
+
+async function directBrowserCloudCall({ provider, model, apiKey, systemPrompt, userPrompt, temperature, maxTokens }) {
+  if (provider === 'gemini') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature, maxOutputTokens: maxTokens }
+      })
+    });
+    const j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error?.message || `Gemini HTTP ${r.status}`);
+    return j.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+  if (provider === 'openai' || provider === 'groq') {
+    const endpoint = provider === 'groq'
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : 'https://api.openai.com/v1/chat/completions';
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: model || (provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini'),
+        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
+        temperature,
+        max_tokens: maxTokens
+      })
+    });
+    const j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error?.message || `${provider} HTTP ${r.status}`);
+    return j.choices?.[0]?.message?.content || '';
+  }
+  throw new Error('Claude requires your Apps Script bridge (re-deploy Code.gs once)');
+}
+
+export async function runLLMCompletion({
+  systemPrompt,
+  userPrompt,
+  temperature = 0.2,
+  maxTokens = 350,
+  preferredModelId = 'smart-0mb',
+  aiContext = {},
+  onProgress
+}) {
+  const { online = true, cloud = {}, cloudProxy = null } = aiContext || {};
+  const wantCloud = online && !cloud.offlineOnly && cloud.provider && cloud.provider !== 'none' &&
+    (cloud.serverConfigured || cloud.apiKey);
+
+  let cloudErr = '';
+  if (wantCloud) {
+    try {
+      const overrideConfig = (!cloud.serverConfigured && cloud.apiKey)
+        ? { provider: cloud.provider, model: cloud.model, apiKey: cloud.apiKey }
+        : (cloud.apiKey && cloud.storageMode === 'phone' ? { provider: cloud.provider, model: cloud.model, apiKey: cloud.apiKey } : null);
+
+      if (cloudProxy) {
+        try {
+          const res = await cloudProxy({ systemPrompt, userPrompt, temperature, maxTokens, overrideConfig });
+          if (res?.text) {
+            const label = res.provider === 'openai' ? 'ChatGPT' : res.provider === 'claude' ? 'Claude' : res.provider === 'groq' ? 'Groq' : 'Gemini';
+            return { text: res.text, engine: `${label} (${res.model || cloud.model})` };
+          }
+        } catch (proxyErr) {
+          if (String(proxyErr.message || '').includes('Unknown POST action') && cloud.apiKey) {
+            const txt = await directBrowserCloudCall({
+              provider: cloud.provider,
+              model: cloud.model,
+              apiKey: cloud.apiKey,
+              systemPrompt,
+              userPrompt,
+              temperature,
+              maxTokens
+            });
+            if (txt) return { text: txt.trim(), engine: `${cloud.provider.toUpperCase()} (${cloud.model})` };
+          }
+          throw proxyErr;
+        }
+      } else if (cloud.apiKey) {
+        const txt = await directBrowserCloudCall({
+          provider: cloud.provider,
+          model: cloud.model,
+          apiKey: cloud.apiKey,
+          systemPrompt,
+          userPrompt,
+          temperature,
+          maxTokens
+        });
+        if (txt) return { text: txt.trim(), engine: `${cloud.provider.toUpperCase()} (${cloud.model})` };
+      }
+    } catch (err) {
+      cloudErr = err?.message || 'Cloud AI failed';
+    }
+  }
+
+  if (preferredModelId && preferredModelId !== 'smart-0mb') {
+    try {
+      const engine = await loadWebLLM(preferredModelId, onProgress);
+      const res = await engine.chat.completions.create({
+        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
+        temperature,
+        max_tokens: maxTokens
+      });
+      const content = res?.choices?.[0]?.message?.content?.trim();
+      if (content) return { text: content, engine: `Local LLM (${preferredModelId.split('-')[0]})` };
+    } catch (err) {
+      if (!cloudErr) cloudErr = err?.message || 'Local LLM unavailable';
+    }
+  }
+
+  return { text: '', engine: 'Instant Smart AI (0 MB)', warning: cloudErr };
+}
+
+// ============================================================================
+// Hybrid Parser: Cloud AI -> WebLLM -> Instant Smart AI (0 MB)
+// ============================================================================
+
+function normalizeParsedItem(parsed, rawChunk, meta, defaults, engineLabel) {
+  const baseline = smartParseNote(rawChunk, meta, defaults);
+  const projStr = String(parsed?.project || '').toLowerCase();
+  const validProj = (meta.projects || []).find(p => p.toLowerCase() === projStr)
+    || (projStr ? (meta.projects || []).find(p => p.toLowerCase().includes(projStr.slice(0, 8))) : null)
+    || baseline.project;
+
+  const validStatus = (meta.statuses || []).find(s => s.toLowerCase() === String(parsed?.status || '').toLowerCase())
+    || baseline.status;
+
+  const validRole = (meta.roles || []).find(r => r.toLowerCase() === String(parsed?.role || '').toLowerCase())
+    || baseline.role;
+
+  const pillar = (meta.pillars || []).find(x => x.project === validProj && x.pillar.toLowerCase() === String(parsed?.pillar || '').toLowerCase())?.pillar
+    || pickPillar(rawChunk, validProj, meta.pillars || [])
+    || baseline.pillar;
+
+  return {
+    engine: engineLabel,
+    confidence: 'high',
+    suggestedKind: baseline.suggestedKind,
+    description: cleanDescription(parsed?.description || baseline.description),
+    project: validProj,
+    pillar,
+    status: validStatus,
+    role: validRole,
+    raisedBy: String(parsed?.raisedBy ?? baseline.raisedBy ?? '').trim(),
+    input: String(parsed?.input ?? baseline.input ?? '').trim(),
+    action: String(parsed?.action ?? baseline.action ?? '').trim(),
+    output: String(parsed?.output ?? baseline.output ?? '').trim(),
+    remarks: String(parsed?.remarks ?? baseline.remarks ?? '').trim()
+  };
+}
+
+export async function parseNoteWithAI(rawText, meta, defaults = {}, preferredModelId = 'smart-0mb', onProgress, aiContext = {}) {
   const baseline = smartParseNote(rawText, meta, defaults);
-  if (!preferredModelId || preferredModelId === 'smart-0mb') {
-    return baseline;
+  const projectList = (meta.projects || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
+  const statuses = (meta.statuses || []).join(', ');
+  const roles = (meta.roles || []).join(', ');
+
+  const systemPrompt =
+    'Extract structured work-log JSON from a short note. Return ONLY valid JSON with keys: ' +
+    'description, project, pillar, status, role, raisedBy, input, action, output, remarks. ' +
+    'Pick project EXACTLY from the provided list, status from statuses, role from roles.';
+  const userPrompt =
+    `Note: "${rawText}"\n\nProjects:\n${projectList}\n\nStatuses: ${statuses}\nRoles: ${roles}\n\nJSON:`;
+
+  const llm = await runLLMCompletion({
+    systemPrompt,
+    userPrompt,
+    temperature: 0.1,
+    maxTokens: 280,
+    preferredModelId,
+    aiContext,
+    onProgress
+  });
+
+  if (!llm.text) {
+    return llm.warning ? { ...baseline, warning: llm.warning } : baseline;
   }
 
   try {
-    const engine = await loadWebLLM(preferredModelId, onProgress);
-    const projectList = (meta.projects || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
-    const statuses = (meta.statuses || []).join(', ');
-    const roles = (meta.roles || []).join(', ');
-
-    const systemPrompt =
-      'Extract structured work-log JSON from a short note. Return ONLY valid JSON with keys: ' +
-      'description, project, status, role, raisedBy, action, output, remarks. ' +
-      'Pick project EXACTLY from the list, status from statuses, role from roles.';
-
-    const userPrompt =
-      `Note: "${rawText}"\n\nProjects:\n${projectList}\n\nStatuses: ${statuses}\nRoles: ${roles}\n\nJSON:`;
-
-    const res = await engine.chat.completions.create({
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt }
-      ],
-      temperature: 0.1,
-      max_tokens: 220
-    });
-
-    const content = res?.choices?.[0]?.message?.content || '';
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const jsonMatch = llm.text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return baseline;
     const parsed = JSON.parse(jsonMatch[0]);
-
-    const validProj = (meta.projects || []).find(p => p.toLowerCase() === String(parsed.project || '').toLowerCase())
-      || (meta.projects || []).find(p => p.toLowerCase().includes(String(parsed.project || '').toLowerCase().slice(0, 8)))
-      || baseline.project;
-
-    const validStatus = (meta.statuses || []).find(s => s.toLowerCase() === String(parsed.status || '').toLowerCase())
-      || baseline.status;
-
-    const validRole = (meta.roles || []).find(r => r.toLowerCase() === String(parsed.role || '').toLowerCase())
-      || baseline.role;
-
-    const pillar = pickPillar(rawText, validProj, meta.pillars || []) || baseline.pillar;
-
-    return {
-      engine: `Local LLM (${preferredModelId.split('-')[0]})`,
-      confidence: 'high',
-      suggestedKind: baseline.suggestedKind,
-      description: cleanDescription(parsed.description || baseline.description),
-      project: validProj,
-      pillar,
-      status: validStatus,
-      role: validRole,
-      raisedBy: String(parsed.raisedBy || baseline.raisedBy || '').trim(),
-      input: baseline.input,
-      action: String(parsed.action || baseline.action || '').trim(),
-      output: String(parsed.output || baseline.output || '').trim(),
-      remarks: String(parsed.remarks || baseline.remarks || '').trim()
-    };
-  } catch (err) {
-    return {
-      ...baseline,
-      engine: `Instant Smart AI (LLM fallback: ${err.message})`
-    };
+    return normalizeParsedItem(parsed, rawText, meta, defaults, llm.engine);
+  } catch {
+    return baseline;
   }
 }
 
@@ -523,31 +664,21 @@ export function buildSmartReport(kind, { entries = [], openTasks = [], habits = 
   return lines.join('\n');
 }
 
-export async function generateReportWithAI(kind, payload, preferredModelId = 'smart-0mb') {
+export async function generateReportWithAI(kind, payload, preferredModelId = 'smart-0mb', aiContext = {}) {
   const deterministic = buildSmartReport(kind, payload);
-  if (!preferredModelId || preferredModelId === 'smart-0mb' || !llmEngine || loadedModelId !== preferredModelId) {
-    return { text: deterministic, engine: 'Instant Smart AI (0 MB)' };
-  }
-  try {
-    const res = await llmEngine.chat.completions.create({
-      messages: [
-        {
-          role: 'system',
-          content: 'Polish this structured work report into a concise, executive-ready update with bullet points by project. Keep every fact accurate and do not invent tasks.'
-        },
-        { role: 'user', content: deterministic }
-      ],
-      temperature: 0.2,
-      max_tokens: 380
-    });
-    const polished = res?.choices?.[0]?.message?.content?.trim();
-    return {
-      text: polished || deterministic,
-      engine: `Local LLM (${preferredModelId.split('-')[0]})`
-    };
-  } catch {
-    return { text: deterministic, engine: 'Instant Smart AI (0 MB)' };
-  }
+  const llm = await runLLMCompletion({
+    systemPrompt: 'Polish this structured work report into a concise, executive-ready update with bullet points by project. Keep every fact accurate and do not invent tasks.',
+    userPrompt: deterministic,
+    temperature: 0.2,
+    maxTokens: 420,
+    preferredModelId,
+    aiContext
+  });
+  return {
+    text: llm.text || deterministic,
+    engine: llm.text ? llm.engine : 'Instant Smart AI (0 MB)',
+    warning: llm.warning || ''
+  };
 }
 
 // ============================================================================
@@ -557,7 +688,6 @@ export async function generateReportWithAI(kind, payload, preferredModelId = 'sm
 export function splitBatchNotes(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return [];
-  // Split on newlines, bullet lines, semicolons, or ". Also " / ". Then "
   const rawChunks = text
     .split(/(?:\r?\n|;|\.\s+(?=(?:also|then|and\s+also|next|later)\b))/i)
     .map(s => s.replace(/^[-*•\d.)]+\s*/, '').trim())
@@ -567,20 +697,54 @@ export function splitBatchNotes(rawText) {
   return rawChunks.slice(0, 8);
 }
 
-export async function parseBatchNotesWithAI(rawText, meta, defaults = {}, preferredModelId = 'smart-0mb', onProgress) {
+export async function parseBatchNotesWithAI(rawText, meta, defaults = {}, preferredModelId = 'smart-0mb', onProgress, aiContext = {}) {
   const chunks = splitBatchNotes(rawText);
+  // If multi-item AND Cloud AI is active, parse all items in 1 single API call
+  const cloud = aiContext?.cloud || {};
+  const canSingleCloudBatch = chunks.length > 1 && aiContext?.online && !cloud.offlineOnly &&
+    cloud.provider && cloud.provider !== 'none' && (cloud.serverConfigured || cloud.apiKey);
+
+  if (canSingleCloudBatch) {
+    const projectList = (meta.projects || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
+    const statuses = (meta.statuses || []).join(', ');
+    const roles = (meta.roles || []).join(', ');
+    const llm = await runLLMCompletion({
+      systemPrompt: 'Split the input note into a JSON array of work-log objects. Each object must have: description, project, pillar, status, role, raisedBy, input, action, output, remarks. Return ONLY a JSON array.',
+      userPrompt: `Input:\n"${rawText}"\n\nProjects:\n${projectList}\n\nStatuses: ${statuses}\nRoles: ${roles}\n\nJSON array:`,
+      temperature: 0.1,
+      maxTokens: 650,
+      preferredModelId,
+      aiContext,
+      onProgress
+    });
+    if (llm.text) {
+      try {
+        const arrMatch = llm.text.match(/\[[\s\S]*\]/);
+        if (arrMatch) {
+          const arr = JSON.parse(arrMatch[0]);
+          if (Array.isArray(arr) && arr.length) {
+            const items = arr.slice(0, 8).map((obj, idx) =>
+              normalizeParsedItem(obj, chunks[idx] || obj.description || rawText, meta, defaults, llm.engine)
+            );
+            return { items, isBatch: items.length > 1 };
+          }
+        }
+      } catch { /* fall back to chunk-by-chunk */ }
+    }
+  }
+
   const items = [];
   for (const chunk of chunks) {
-    items.push(await parseNoteWithAI(chunk, meta, defaults, preferredModelId, onProgress));
+    items.push(await parseNoteWithAI(chunk, meta, defaults, preferredModelId, onProgress, aiContext));
   }
   return { items, isBatch: items.length > 1 };
 }
 
 // ============================================================================
-// Offline AI Q&A ("Ask AI" over Logs, Open Tasks, Notes, Habits & Check-ins)
+// Hybrid AI Q&A ("Ask AI" over Logs, Open Tasks, Notes, Habits & Check-ins)
 // ============================================================================
 
-export async function answerQuestionOffline(question, ctx, preferredModelId = 'smart-0mb') {
+export async function answerQuestionOffline(question, ctx, preferredModelId = 'smart-0mb', aiContext = {}) {
   const q = String(question || '').trim();
   if (!q) return { answer: 'Ask anything about your logs, open tasks, follow-ups, notes, or habits.', engine: 'Instant Smart AI (0 MB)' };
 
@@ -590,7 +754,6 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
 
   const hits = [];
 
-  // Score logs
   for (const e of entries) {
     const text = `${e.id || ''} ${e.date || ''} ${e.project || ''} ${e.status || ''} ${e.desc || e.description || ''} ${e.remarks || ''}`;
     const tl = text.toLowerCase();
@@ -604,19 +767,17 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
     }
   }
 
-  // Score open tasks
   for (const t of openTasks) {
     const text = `${t.id || ''} ${t.project || ''} ${t.status || ''} ${t.desc || ''} ${t.remarks || ''} ${t.raisedBy || ''}`;
     const tl = text.toLowerCase();
     let score = 0;
     for (const tok of qTokens) if (tl.includes(tok)) score += 4;
-    if (/\b(pending|open|waiting|follow|blocked|todo)\b/i.test(ql)) score += 3;
+    if (/\b(pending|open|waiting|follow|blocked|todo|focus|priority)\b/i.test(ql)) score += 3;
     if (score > 0) {
       hits.push({ kind: 'Open Task', score, date: t.date || '', title: `[${t.id}] ${t.project}: ${t.desc} (${t.status}${t.remarks ? ' · ' + t.remarks : ''})` });
     }
   }
 
-  // Score notes
   for (const n of notes) {
     const text = `${n.category || ''} ${n.project || ''} ${n.title || ''} ${n.content || ''}`;
     const tl = text.toLowerCase();
@@ -629,13 +790,15 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
   }
 
   hits.sort((a, b) => b.score - a.score);
-  const topHits = hits.slice(0, 8);
+  const topHits = hits.slice(0, 10);
 
   const lines = [];
-  if (/\b(habit|streak|check-?in|mood|energy)\b/i.test(ql)) {
-    const doneIds = new Set(habitLogs.filter(l => l.date === todayStr && l.done).map(l => l.habitId));
-    const doneNames = habits.filter(h => doneIds.has(h.id)).map(h => h.name);
-    lines.push(`Habits today (${doneNames.length}/${habits.length}): ${doneNames.length ? doneNames.join(', ') : 'None checked yet'}.`);
+  if (/\b(habit|streak|check-?in|mood|energy)\b/i.test(ql) || !topHits.length) {
+    if (habits.length) {
+      const doneIds = new Set(habitLogs.filter(l => l.date === todayStr && l.done).map(l => l.habitId));
+      const doneNames = habits.filter(h => doneIds.has(h.id)).map(h => h.name);
+      lines.push(`Habits today (${doneNames.length}/${habits.length}): ${doneNames.length ? doneNames.join(', ') : 'None checked yet'}.`);
+    }
     const todayCi = checkins.find(c => c.date === todayStr);
     if (todayCi) {
       lines.push(`Today's check-in: Mood ${todayCi.mood || '-'}/5, Energy ${todayCi.energy || '-'}/5.`);
@@ -647,38 +810,44 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
     for (const h of topHits) {
       lines.push(`• [${h.kind}${h.date ? ' · ' + h.date : ''}] ${h.title}`);
     }
-  } else if (!lines.length) {
-    lines.push('No matching logs, tasks, or notes cached offline for that query. Try syncing with your Google Sheet or using a project keyword.');
+  } else {
+    // Provide latest snapshot context for Cloud/Local LLM reasoning
+    const snapLogs = entries.slice(0, 6).map(e => `• [Log · ${e.date || ''}] ${e.project}: ${e.desc || e.description} (${e.status})`);
+    const snapTasks = openTasks.slice(0, 6).map(t => `• [Open · ${t.id}] ${t.project}: ${t.desc} (${t.status})`);
+    if (snapLogs.length || snapTasks.length) {
+      lines.push('Recent context:');
+      lines.push(...snapLogs, ...snapTasks);
+    } else if (!lines.length) {
+      lines.push('No logs, tasks, or notes cached yet. Log an entry or tap Sync in Settings.');
+    }
   }
 
   const grounded = lines.join('\n');
 
-  if (preferredModelId && preferredModelId !== 'smart-0mb' && llmEngine && loadedModelId === preferredModelId && topHits.length) {
-    try {
-      const res = await llmEngine.chat.completions.create({
-        messages: [
-          {
-            role: 'system',
-            content: 'Answer the user question concisely using ONLY the provided records. Keep Task IDs accurate and do not invent details.'
-          },
-          { role: 'user', content: `Question: ${q}\n\nRecords:\n${grounded}` }
-        ],
-        temperature: 0.15,
-        max_tokens: 240
-      });
-      const ans = res?.choices?.[0]?.message?.content?.trim();
-      if (ans) return { answer: ans, engine: `Local LLM (${preferredModelId.split('-')[0]})` };
-    } catch { /* fall back to grounded */ }
-  }
+  const llm = await runLLMCompletion({
+    systemPrompt: 'You are Dipraj’s Work Log AI assistant. Answer concisely and practically using ONLY the provided records. Keep Task IDs accurate and do not invent tasks.',
+    userPrompt: `Today is ${todayStr}.\nQuestion: ${q}\n\nRecords:\n${grounded}`,
+    temperature: 0.2,
+    maxTokens: 320,
+    preferredModelId,
+    aiContext
+  });
 
-  return { answer: grounded, engine: 'Instant Smart AI (0 MB)' };
+  if (llm.text) {
+    return { answer: llm.text, engine: llm.engine };
+  }
+  return {
+    answer: topHits.length ? grounded : 'No exact keyword matches in offline cache.\n\n' + grounded,
+    engine: 'Instant Smart AI (0 MB)',
+    warning: llm.warning || ''
+  };
 }
 
 // ============================================================================
 // Follow-Up Message Drafter
 // ============================================================================
 
-export async function draftFollowUpMessage(task, preferredModelId = 'smart-0mb') {
+export async function draftFollowUpMessage(task, preferredModelId = 'smart-0mb', aiContext = {}) {
   const person = (task.raisedBy && !/dipraj/i.test(task.raisedBy))
     ? task.raisedBy
     : ((task.remarks || '').match(/\b([A-Z][a-z]{2,15}(?:\s+(?:sir|ma'am|mam|ji))?)/)?.[1] || 'there');
@@ -687,21 +856,18 @@ export async function draftFollowUpMessage(task, preferredModelId = 'smart-0mb')
     `Hi ${person}, quick follow-up on ${projShort}: "${task.desc}"` +
     `${task.remarks ? ` (${task.remarks})` : ''}. Could you please share an update when convenient?`;
 
-  if (!preferredModelId || preferredModelId === 'smart-0mb' || !llmEngine || loadedModelId !== preferredModelId) {
-    return { message: fallbackMsg, engine: 'Instant Smart AI (0 MB)' };
-  }
-  try {
-    const res = await llmEngine.chat.completions.create({
-      messages: [
-        { role: 'system', content: 'Write a short, polite 2-line WhatsApp follow-up message for this work item.' },
-        { role: 'user', content: `Project: ${task.project}\nTask: ${task.desc}\nRemarks: ${task.remarks || 'none'}\nPerson: ${person}` }
-      ],
-      temperature: 0.3,
-      max_tokens: 120
-    });
-    const txt = res?.choices?.[0]?.message?.content?.trim();
-    return { message: txt || fallbackMsg, engine: `Local LLM (${preferredModelId.split('-')[0]})` };
-  } catch {
-    return { message: fallbackMsg, engine: 'Instant Smart AI (0 MB)' };
-  }
+  const llm = await runLLMCompletion({
+    systemPrompt: 'Write a short, polite, clear 2-line WhatsApp follow-up message for this work item. Output only the message text.',
+    userPrompt: `Project: ${task.project}\nTask: ${task.desc}\nRemarks: ${task.remarks || 'none'}\nPerson: ${person}`,
+    temperature: 0.3,
+    maxTokens: 140,
+    preferredModelId,
+    aiContext
+  });
+
+  return {
+    message: llm.text || fallbackMsg,
+    engine: llm.text ? llm.engine : 'Instant Smart AI (0 MB)',
+    warning: llm.warning || ''
+  };
 }

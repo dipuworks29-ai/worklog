@@ -1,16 +1,19 @@
 // Work Log AI v2.1 - Offline-first PWA Controller
 import {
   AI_MODELS,
+  CLOUD_PROVIDERS,
   answerQuestionOffline,
   clearLLMCache,
   draftFollowUpMessage,
   generateReportWithAI,
   getLoadedModelId,
   getStorageInfo,
+  importTrainedMemory,
   isWebGPUAvailable,
   learnFromEntry,
   loadWebLLM,
   parseBatchNotesWithAI,
+  runLLMCompletion,
   seedMemoryFromSheet
 } from './ai-engine.js';
 
@@ -104,13 +107,56 @@ function shortProj(name) {
   return String(name || '').split(' - ')[0].split(' (')[0].slice(0, 22);
 }
 
+const PROJ_COLORS = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#ea580c', '#4f46e5'];
+function projColor(name) {
+  let h = 0;
+  const s = String(name || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return PROJ_COLORS[h % PROJ_COLORS.length];
+}
+
+function getAiContext() {
+  const localCloud = store.get('cloudAI', {});
+  const serverCfg = store.get('serverAiConfig', {});
+  const provider = localCloud.provider || serverCfg.provider || 'none';
+  const model = localCloud.model || serverCfg.model || '';
+  return {
+    online: navigator.onLine,
+    cloud: {
+      provider,
+      model,
+      apiKey: localCloud.apiKey || '',
+      storageMode: localCloud.storageMode || 'account',
+      serverConfigured: Boolean(serverCfg.configured && (!localCloud.provider || localCloud.provider === serverCfg.provider))
+    },
+    cloudProxy: payload => api('POST', null, { action: 'ai', ...payload })
+  };
+}
+
+function flashAiFields(ids) {
+  ids.forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.classList.add('ai-flash');
+    setTimeout(() => el.classList.remove('ai-flash'), 1400);
+  });
+}
+
 function applyTheme() {
-  const mode = store.get('defaults', {}).theme || 'auto';
+  const d = store.get('defaults', {});
+  const palette = d.palette || 'ocean';
+  const mode = d.theme || 'auto';
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const dark = mode === 'dark' || (mode === 'auto' && prefersDark);
+  const dark = palette === 'midnight' || mode === 'dark' || (mode === 'auto' && prefersDark);
+  document.documentElement.setAttribute('data-palette', palette);
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+
+  const metaColors = { ocean: '#1e3a8a', aurora: '#065f46', sunset: '#9a3412', plum: '#4c1d95', midnight: '#0f172a' };
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', dark ? '#132238' : '#1b365d');
+  if (metaTheme) metaTheme.setAttribute('content', dark ? '#0f172a' : (metaColors[palette] || '#1e3a8a'));
+
+  const hr = new Date().getHours();
+  $('hdrGreeting').textContent = hr < 12 ? 'Good morning · Dipraj' : hr < 17 ? 'Good afternoon · Dipraj' : 'Good evening · Dipraj';
 }
 
 if (window.matchMedia) {
@@ -326,52 +372,65 @@ async function runAIFill() {
   const btn = $('btnAiFill');
   btn.disabled = true;
   btn.textContent = 'Thinking…';
+  $('aiErrBanner').style.display = 'none';
 
-  const d = store.get('defaults', {});
-  const aiModel = d.aiModel || 'smart-0mb';
-  const result = await parseBatchNotesWithAI(
-    raw,
-    meta(),
-    { ...d, lastProject: store.get('lastProject', meta().projects[0]) },
-    aiModel,
-    p => { $('aiParseMeta').textContent = p.text || 'Loading AI…'; }
-  );
+  try {
+    const d = store.get('defaults', {});
+    const aiModel = d.aiModel || 'smart-0mb';
+    const result = await parseBatchNotesWithAI(
+      raw,
+      meta(),
+      { ...d, lastProject: store.get('lastProject', meta().projects[0]) },
+      aiModel,
+      p => { $('aiParseMeta').textContent = p.text || 'Loading AI…'; },
+      getAiContext()
+    );
 
-  btn.disabled = false;
-  btn.textContent = '✦ AI Fill';
+    if (result.isBatch) {
+      $('aiParseMeta').textContent = `${result.items[0].engine} · Split into ${result.items.length} entries`;
+      renderBatchPreview(result.items);
+      toast(`Split into ${result.items.length} drafts — review & Save All`);
+      return;
+    }
 
-  if (result.isBatch) {
-    $('aiParseMeta').textContent = `${result.items[0].engine} · Split into ${result.items.length} entries`;
-    renderBatchPreview(result.items);
-    toast(`Split into ${result.items.length} drafts — review & Save All`);
-    return;
+    $('batchPreviewCard').style.display = 'none';
+    const parsed = result.items[0];
+    if (parsed.warning) {
+      $('aiErrBanner').textContent = `Cloud/Local AI note: ${parsed.warning} (used 0 MB Smart AI fallback)`;
+      $('aiErrBanner').style.display = 'block';
+    }
+    $('desc').value = parsed.description;
+    if (parsed.project && meta().projects.includes(parsed.project)) {
+      $('project').value = parsed.project;
+      renderPillars();
+      renderRecentProjChips();
+    }
+    if (parsed.pillar) $('pillar').value = parsed.pillar;
+    if (parsed.status && meta().statuses.includes(parsed.status)) $('status').value = parsed.status;
+    if (parsed.role && meta().roles.includes(parsed.role)) $('role').value = parsed.role;
+    $('raisedBy').value = parsed.raisedBy || '';
+    $('input').value = parsed.input || '';
+    $('action').value = parsed.action || '';
+    $('output').value = parsed.output || '';
+    $('remarks').value = parsed.remarks || '';
+
+    if (parsed.raisedBy || parsed.action || parsed.output || parsed.remarks) {
+      $('moreDetails').open = true;
+    }
+
+    flashAiFields(['desc', 'project', 'status']);
+    $('aiParseMeta').textContent = parsed.suggestedKind === 'note'
+      ? `${parsed.engine} · Looks like a Note (or save as Log)`
+      : `${parsed.engine} · Filled`;
+    toast(`Filled by ${parsed.engine}`);
+  } catch (err) {
+    $('aiErrBanner').textContent = 'AI error: ' + (err?.message || err);
+    $('aiErrBanner').style.display = 'block';
+    toast('AI error — check message');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✦ AI Fill';
   }
-
-  $('batchPreviewCard').style.display = 'none';
-  const parsed = result.items[0];
-  $('desc').value = parsed.description;
-  if (parsed.project && meta().projects.includes(parsed.project)) {
-    $('project').value = parsed.project;
-    renderPillars();
-    renderRecentProjChips();
-  }
-  if (parsed.pillar) $('pillar').value = parsed.pillar;
-  if (parsed.status && meta().statuses.includes(parsed.status)) $('status').value = parsed.status;
-  if (parsed.role && meta().roles.includes(parsed.role)) $('role').value = parsed.role;
-  $('raisedBy').value = parsed.raisedBy || '';
-  $('input').value = parsed.input || '';
-  $('action').value = parsed.action || '';
-  $('output').value = parsed.output || '';
-  $('remarks').value = parsed.remarks || '';
-
-  if (parsed.raisedBy || parsed.action || parsed.output || parsed.remarks) {
-    $('moreDetails').open = true;
-  }
-
-  $('aiParseMeta').textContent = parsed.suggestedKind === 'note'
-    ? `${parsed.engine} · Looks like a Note (or save as Log)`
-    : `${parsed.engine} · Filled (${parsed.confidence})`;
-  toast('Form filled by AI — review & Save');
 }
 
 $('btnAiFill').addEventListener('click', runAIFill);
@@ -598,6 +657,7 @@ async function refreshMeta() {
     if (Array.isArray(m.habits) && m.habits.length) store.set('habits', mergeQueuedHabits(m.habits));
     if (Array.isArray(m.habitLogs)) store.set('habitLogs', mergeQueuedHabitLogs(m.habitLogs));
     if (Array.isArray(m.checkins)) store.set('checkins', mergeQueuedCheckins(m.checkins));
+    if (m.aiConfig) store.set('serverAiConfig', m.aiConfig);
 
     const keepDesc = $('desc').value;
     renderForm();
@@ -607,6 +667,7 @@ async function refreshMeta() {
     renderHabits();
     loadTodayCheckinUI();
     renderGlance();
+    updateAIStatusUI();
   } catch { /* offline or unconfigured */ }
 }
 
@@ -663,7 +724,7 @@ function renderTasks() {
   }
 
   el.innerHTML = filtered.map(t => `
-    <div class="item">
+    <div class="item" style="--pcolor:${projColor(t.project)}">
       <div><b>${esc(t.desc)}</b></div>
       <small>
         ${esc(t.id)} · ${esc(t.date)} · ${esc(shortProj(t.project))}
@@ -701,7 +762,7 @@ $('tasksList').addEventListener('click', async ev => {
 
   if (act === 'followup') {
     const aiModel = store.get('defaults', {}).aiModel || 'smart-0mb';
-    const res = await draftFollowUpMessage(task, aiModel);
+    const res = await draftFollowUpMessage(task, aiModel, getAiContext());
     $('followUpText').value = res.message;
     $('followUpBox').style.display = 'block';
     $('followUpBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1189,9 +1250,9 @@ async function runAskAI(questionText) {
     habitLogs: store.get('habitLogs', []),
     checkins: store.get('checkins', []),
     todayStr: todayStr()
-  }, aiModel);
+  }, aiModel, getAiContext());
 
-  $('aiAskMeta').textContent = res.engine;
+  $('aiAskMeta').textContent = res.warning ? `${res.engine} (fallback: ${res.warning})` : res.engine;
   $('aiAskOutput').textContent = res.answer;
   $('aiAskOutput').style.display = 'block';
 }
@@ -1238,7 +1299,7 @@ function renderRecentHistory() {
 
   $('recent').innerHTML = filtered.length
     ? filtered.map((r, i) => `
-      <div class="item">
+      <div class="item" style="--pcolor:${projColor(r.project)}">
         <div>${esc(r.desc)}</div>
         <small>
           ${esc(r.id)} · ${esc(r.date)} · ${esc(shortProj(r.project))}
@@ -1301,7 +1362,31 @@ function renderStats(s) {
   hbars(s.openByProject, 'openByProject');
 
   renderRecentHistory();
+  renderMonthwise();
   $('statsAge').textContent = s.generatedAt ? 'Updated ' + new Date(s.generatedAt).toLocaleString() : '';
+}
+
+function renderMonthwise() {
+  const list = store.get('monthwise', []);
+  const el = $('monthwiseList');
+  if (!list.length) {
+    el.innerHTML = '<p class="muted">No month-wise summary loaded yet. Tap Load Master Seed in Settings.</p>';
+    return;
+  }
+  const active = list.filter(m => m.total > 0).slice().reverse();
+  const totalAll = active.reduce((s, m) => s + m.total, 0);
+  $('monthwiseTotalLbl').textContent = `${totalAll} tasks · ${active.length} months`;
+  const maxTot = Math.max(1, ...active.map(m => m.total));
+
+  el.innerHTML = active.slice(0, 14).map(m => `
+    <div class="hbar">
+      <div class="t">
+        <span><b>${esc(m.label)}</b> · ${esc(shortProj(m.topProject || 'Mixed'))}</span>
+        <span>${m.done}/${m.total} (${m.completionPct}%)</span>
+      </div>
+      <div class="b"><i style="width:${(m.total / maxTot) * 100}%"></i></div>
+    </div>
+  `).join('');
 }
 
 async function generateReport(kind) {
@@ -1318,9 +1403,9 @@ async function generateReport(kind) {
     habits: store.get('habits', []),
     habitLogs: store.get('habitLogs', []),
     todayStr: todayStr()
-  }, aiModel);
+  }, aiModel, getAiContext());
 
-  $('reportEngineLbl').textContent = res.engine;
+  $('reportEngineLbl').textContent = res.warning ? `${res.engine} (${res.warning})` : res.engine;
   $('reportOutput').textContent = res.text;
   $('reportOutput').style.display = 'block';
   $('reportActions').style.display = 'flex';
@@ -1362,14 +1447,34 @@ $('btnSaveReportNote').addEventListener('click', () => {
 function loadSettingsUI() {
   const s = store.get('settings', {});
   const d = store.get('defaults', {});
+  const localCloud = store.get('cloudAI', {});
+  const serverCfg = store.get('serverAiConfig', {});
+
   $('sUrl').value = s.url || '';
   $('sToken').value = s.token || '';
   $('dReminder').value = d.reminderTime || '19:30';
   $('themeSelect').value = d.theme || 'auto';
 
+  const pal = d.palette || 'ocean';
+  $('paletteSwatches').querySelectorAll('.swatch-btn').forEach(b => b.classList.toggle('on', b.dataset.pal === pal));
+
+  const activeProv = localCloud.provider || serverCfg.provider || 'none';
+  $('cloudProvider').value = activeProv;
+  const provMeta = CLOUD_PROVIDERS.find(p => p.id === activeProv);
+  $('cloudModel').value = localCloud.model || serverCfg.model || provMeta?.defaultModel || '';
+  $('cloudKey').value = localCloud.apiKey || '';
+  $('cloudKey').placeholder = serverCfg.configured && !localCloud.apiKey
+    ? `Saved on Google account (${serverCfg.keyHint}) — leave blank to keep`
+    : 'Paste API key (kept private)';
+  $('cloudStorageMode').value = localCloud.storageMode || 'account';
+
   const sel = $('aiModelSelect');
   sel.innerHTML = AI_MODELS.map(m => `<option value="${esc(m.id)}">${esc(m.label)} (${esc(m.size)})</option>`).join('');
   sel.value = d.aiModel || 'smart-0mb';
+  const seedInfo = store.get('seedInfo', null);
+  $('seedStatusLbl').textContent = seedInfo
+    ? `Trained on ${seedInfo.totalRecords} tasks (${seedInfo.tokens} AI tokens · ${seedInfo.dateRange?.from || ''} to ${seedInfo.dateRange?.to || ''})`
+    : 'Master data not loaded yet.';
   updateAIStatusUI();
 }
 
@@ -1378,8 +1483,22 @@ async function updateAIStatusUI() {
   const activeId = d.aiModel || 'smart-0mb';
   const loaded = getLoadedModelId();
   const modelMeta = AI_MODELS.find(m => m.id === activeId) || AI_MODELS[0];
+  const ctx = getAiContext();
+  const cloudActive = ctx.cloud.provider && ctx.cloud.provider !== 'none' && (ctx.cloud.serverConfigured || ctx.cloud.apiKey);
 
-  $('aiBadge').textContent = loaded ? 'Local LLM Ready' : 'Smart AI · 0 MB';
+  if (cloudActive) {
+    const pname = ctx.cloud.provider === 'openai' ? 'ChatGPT' : ctx.cloud.provider === 'claude' ? 'Claude' : ctx.cloud.provider === 'groq' ? 'Groq' : 'Gemini';
+    $('aiBadge').textContent = `${pname} + Offline`;
+    $('aiBadge').className = 'badge ai-cloud';
+    $('cloudStatus').textContent = ctx.cloud.serverConfigured
+      ? `Connected on Google account: ${pname} (${ctx.cloud.model})`
+      : `Saved on phone: ${pname} (${ctx.cloud.model})`;
+  } else {
+    $('aiBadge').textContent = loaded ? 'Local LLM Ready' : 'Smart AI · 0 MB';
+    $('aiBadge').className = 'badge';
+    $('cloudStatus').textContent = 'No Cloud AI key connected yet (using offline AI).';
+  }
+
   $('aiStatusText').textContent = loaded
     ? `Active in memory: ${loaded}`
     : `Selected: ${modelMeta.label}. Instant 0 MB Smart AI is always active offline.`;
@@ -1390,6 +1509,98 @@ async function updateAIStatusUI() {
     ? `${gpu} · Browser storage used: ${info.usedMB} MB (${info.hasWebLLMCache ? 'LLM cached' : 'no LLM cached'})`
     : gpu;
 }
+
+$('cloudProvider').addEventListener('change', () => {
+  const p = CLOUD_PROVIDERS.find(x => x.id === $('cloudProvider').value);
+  if (p) $('cloudModel').value = p.defaultModel;
+});
+
+$('btnSaveCloudAI').addEventListener('click', async () => {
+  const provider = $('cloudProvider').value;
+  const model = $('cloudModel').value.trim();
+  const apiKey = $('cloudKey').value.trim();
+  const storageMode = $('cloudStorageMode').value;
+  $('cloudErr').style.display = 'none';
+
+  if (provider === 'none') {
+    store.set('cloudAI', { provider: 'none', model: '', apiKey: '', storageMode });
+    const s = store.get('settings', {});
+    if (s.url && s.token && navigator.onLine) {
+      try {
+        const res = await api('POST', null, { action: 'saveAiConfig', provider: 'none' });
+        store.set('serverAiConfig', res.aiConfig || { configured: false });
+      } catch { /* ignore if old Code.gs */ }
+    }
+    updateAIStatusUI();
+    toast('Cloud AI disconnected');
+    return;
+  }
+
+  if (storageMode === 'account') {
+    const s = store.get('settings', {});
+    if (!s.url || !s.token) {
+      $('cloudErr').textContent = 'Connect your Google Sheet first (or choose "Keep on this phone only").';
+      $('cloudErr').style.display = 'block';
+      return;
+    }
+    try {
+      const res = await api('POST', null, { action: 'saveAiConfig', provider, model, apiKey });
+      store.set('serverAiConfig', res.aiConfig);
+      store.set('cloudAI', { provider, model: res.aiConfig.model, apiKey: '', storageMode: 'account' });
+      $('cloudKey').value = '';
+      updateAIStatusUI();
+      toast('Saved privately to your Google account!');
+    } catch (e) {
+      $('cloudErr').textContent = e.message;
+      $('cloudErr').style.display = 'block';
+    }
+  } else {
+    if (!apiKey && !store.get('cloudAI', {}).apiKey) {
+      $('cloudErr').textContent = 'Paste your API key first.';
+      $('cloudErr').style.display = 'block';
+      return;
+    }
+    store.set('cloudAI', {
+      provider,
+      model,
+      apiKey: apiKey || store.get('cloudAI', {}).apiKey,
+      storageMode: 'phone'
+    });
+    updateAIStatusUI();
+    toast('Saved on this phone!');
+  }
+});
+
+$('btnTestCloudAI').addEventListener('click', async () => {
+  $('cloudErr').style.display = 'none';
+  $('cloudStatus').textContent = 'Testing AI connection…';
+  const res = await runLLMCompletion({
+    systemPrompt: 'Reply with two words: AI connected.',
+    userPrompt: 'Ping',
+    temperature: 0,
+    maxTokens: 20,
+    preferredModelId: 'smart-0mb',
+    aiContext: getAiContext()
+  });
+  if (res.text) {
+    $('cloudStatus').textContent = `Working! ${res.engine} replied: "${res.text}"`;
+    toast(`Connected: ${res.engine}`);
+  } else {
+    $('cloudErr').textContent = res.warning || 'Could not reach Cloud AI. Save your key and check internet/Code.gs deployment.';
+    $('cloudErr').style.display = 'block';
+    updateAIStatusUI();
+  }
+});
+
+$('paletteSwatches').addEventListener('click', ev => {
+  const btn = ev.target.closest('button[data-pal]');
+  if (!btn) return;
+  const d = store.get('defaults', {});
+  d.palette = btn.dataset.pal;
+  store.set('defaults', d);
+  $('paletteSwatches').querySelectorAll('.swatch-btn').forEach(b => b.classList.toggle('on', b === btn));
+  applyTheme();
+});
 
 $('btnSaveSettings').addEventListener('click', async () => {
   store.set('settings', { url: $('sUrl').value.trim(), token: $('sToken').value.trim() });
@@ -1402,12 +1613,14 @@ $('btnSaveSettings').addEventListener('click', async () => {
     if (Array.isArray(m.habits) && m.habits.length) store.set('habits', mergeQueuedHabits(m.habits));
     if (Array.isArray(m.habitLogs)) store.set('habitLogs', mergeQueuedHabitLogs(m.habitLogs));
     if (Array.isArray(m.checkins)) store.set('checkins', mergeQueuedCheckins(m.checkins));
+    if (m.aiConfig) store.set('serverAiConfig', m.aiConfig);
     renderForm();
     renderTasks();
     renderNotes();
     renderHabits();
     loadTodayCheckinUI();
     renderGlance();
+    loadSettingsUI();
     $('sResult').textContent = `Connected. ${m.projects.length} projects, ${m.pillars.length} pillars, next ID ${m.nextTaskId}.`;
   } catch (e) {
     $('sResult').textContent = 'Could not connect: ' + e.message;
@@ -1428,6 +1641,7 @@ $('btnLoadLLM').addEventListener('click', async () => {
   }
 
   $('btnLoadLLM').disabled = true;
+  $('aiErrBox').style.display = 'none';
   $('aiProgWrap').style.display = 'block';
   $('aiProgBar').style.width = '4%';
   try {
@@ -1441,6 +1655,8 @@ $('btnLoadLLM').addEventListener('click', async () => {
     d.aiModel = 'smart-0mb';
     store.set('defaults', d);
     $('aiModelSelect').value = 'smart-0mb';
+    $('aiErrBox').textContent = 'WebLLM could not start on this browser: ' + e.message;
+    $('aiErrBox').style.display = 'block';
     toast(e.message);
   } finally {
     $('btnLoadLLM').disabled = false;
@@ -1553,6 +1769,135 @@ $('btnExportCsv').addEventListener('click', () => {
   downloadFile(`worklog-entries-${todayStr()}.csv`, csv, 'text/csv');
 });
 
+$('btnForceUpdate').addEventListener('click', async () => {
+  if ('caches' in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('worklog')).map(k => caches.delete(k)));
+  }
+  if ('serviceWorker' in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map(r => r.update()));
+  }
+  location.reload();
+});
+
+async function loadMasterSeed(force = false) {
+  try {
+    const existingInfo = store.get('seedInfo', null);
+    if (!force && existingInfo && existingInfo.version === 'MT-1414') return;
+    const r = await fetch('seed-data.json');
+    if (!r.ok) return;
+    const seed = await r.json();
+
+    const tokenCount = importTrainedMemory(seed.aiMemory, force);
+    if (Array.isArray(seed.monthwise)) store.set('monthwise', seed.monthwise);
+
+    const hasRemoteMeta = Boolean(store.get('settings', {}).url && store.get('meta', null));
+    if (force || !hasRemoteMeta) {
+      store.set('meta', seed.meta);
+      store.set('openTasks', applyQueuedTaskUpdates(seed.openTasks || []));
+      store.set('stats', {
+        today: 0,
+        week: 0,
+        open: (seed.openTasks || []).length,
+        streak: 0,
+        last14: [],
+        byProject30: seed.byProjectAll || [],
+        openByProject: seed.openByProject || [],
+        recent: seed.recent || [],
+        weekEntries: (seed.recent || []).slice(0, 30),
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    store.set('seedInfo', {
+      version: seed.meta?.nextTaskId || 'MT-1414',
+      totalRecords: seed.totalRecords,
+      tokens: tokenCount,
+      dateRange: seed.dateRange
+    });
+
+    renderForm();
+    renderTasks();
+    renderRecentHistory();
+    renderMonthwise();
+    renderGlance();
+    if ($('seedStatusLbl')) {
+      $('seedStatusLbl').textContent = `Trained on ${seed.totalRecords} tasks (${tokenCount} AI tokens · ${seed.dateRange?.from} to ${seed.dateRange?.to})`;
+    }
+    if (force) toast(`Loaded ${seed.totalRecords} tasks & trained ${tokenCount} AI tokens!`);
+  } catch { /* ignore if offline without seed cached */ }
+}
+
+$('btnReloadSeed').addEventListener('click', () => loadMasterSeed(true));
+$('btnImportFile').addEventListener('click', () => $('importFileInput').click());
+$('importFileInput').addEventListener('change', async ev => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (file.name.toLowerCase().endsWith('.json')) {
+      const data = JSON.parse(text);
+      if (data.aiMemory) importTrainedMemory(data.aiMemory, false);
+      if (data.meta) store.set('meta', data.meta);
+      if (Array.isArray(data.openTasks)) store.set('openTasks', applyQueuedTaskUpdates(data.openTasks));
+      if (Array.isArray(data.notes)) store.set('notes', mergeQueuedNotes(data.notes));
+      if (Array.isArray(data.habits)) store.set('habits', mergeQueuedHabits(data.habits));
+      if (Array.isArray(data.habitLogs)) store.set('habitLogs', mergeQueuedHabitLogs(data.habitLogs));
+      if (Array.isArray(data.monthwise)) store.set('monthwise', data.monthwise);
+      if (data.stats) store.set('stats', data.stats);
+      toast('Imported JSON & trained AI!');
+    } else {
+      // Parse CSV (ID,Date,Project,Status,Description,Remarks)
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      const parseRow = line => {
+        const out = []; let cur = ''; let q = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+          else if (ch === ',' && !q) { out.push(cur); cur = ''; }
+          else cur += ch;
+        }
+        out.push(cur);
+        return out;
+      };
+      const hdr = parseRow(lines[0]).map(h => h.toLowerCase().trim());
+      const find = k => hdr.findIndex(h => h.includes(k));
+      const iId = find('id'), iDt = find('date'), iPr = find('project'), iSt = find('status'), iDe = find('desc'), iRe = find('remark');
+      const imported = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseRow(lines[i]);
+        const desc = (cols[iDe] || '').trim();
+        const project = (cols[iPr] || '').trim();
+        if (!desc) continue;
+        const row = {
+          id: cols[iId] || `CSV-${i}`,
+          date: (cols[iDt] || '').slice(0, 10),
+          project,
+          status: cols[iSt] || 'Done',
+          desc,
+          remarks: iRe >= 0 ? (cols[iRe] || '') : ''
+        };
+        learnFromEntry({ description: desc, project, remarks: row.remarks });
+        imported.push(row);
+      }
+      const s = store.get('stats', {}) || {};
+      s.recent = [...imported.slice(0, 100), ...(s.recent || [])].slice(0, 150);
+      store.set('stats', s);
+      toast(`Imported ${imported.length} CSV rows & trained AI!`);
+    }
+    renderForm();
+    renderTasks();
+    renderRecentHistory();
+    renderMonthwise();
+    renderGlance();
+  } catch (e) {
+    toast('Import failed: ' + e.message);
+  } finally {
+    ev.target.value = '';
+  }
+});
+
 // ============================================================================
 // Navigation & Startup
 // ============================================================================
@@ -1593,9 +1938,11 @@ renderHabits();
 renderNotes();
 loadTodayCheckinUI();
 renderGlance();
+renderMonthwise();
 renderTimer();
 if (store.get('timer', null)) timerInterval = setInterval(renderTimer, 1000);
 showNet();
+loadMasterSeed(false);
 refreshMeta();
 updateAIStatusUI();
 checkDailyReminderBanner();

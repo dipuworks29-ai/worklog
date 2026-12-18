@@ -1,12 +1,13 @@
 // Service worker: keeps the app itself available offline.
 // Bump VERSION whenever files change so phones pick up updates.
-const VERSION = 'worklog-v2.1';
+const VERSION = 'worklog-v2.4';
 const FILES = [
   './',
   'index.html',
   'styles.css',
   'app.js',
   'ai-engine.js',
+  'seed-data.json',
   'manifest.webmanifest',
   'icon-192.png',
   'icon-512.png'

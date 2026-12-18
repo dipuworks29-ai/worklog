@@ -14,6 +14,7 @@
 <header>
   <div class="hdr-title">
     <h1>Work Log AI</h1>
+    <span class="hdr-sub" id="hdrGreeting">Ready to log</span>
   </div>
   <div class="hdr-right">
     <span class="badge timer" id="timerBadge" style="display:none">⏱ 25:00</span>
@@ -67,6 +68,7 @@
         <button type="button" class="ghost shrink" id="btnVoice" title="Voice input">🎤 Speak</button>
         <button type="button" class="ghost shrink" id="btnAsNote" title="Save directly as Quick Note">✎ Note</button>
       </div>
+      <div class="alert-err" id="aiErrBanner"></div>
     </div>
 
     <!-- Batch Multi-Task Preview (shown when AI detects 2+ tasks) -->
@@ -325,6 +327,13 @@
     <div class="card"><h2>Entries per day (last 14 days)</h2><div class="bars14" id="bars14"></div><div class="axis" id="axis14"></div></div>
     <div class="card"><h2>Where your time went (last 30 days)</h2><div id="byProject"></div></div>
     <div class="card"><h2>Open items by project</h2><div id="openByProject"></div></div>
+    <div class="card">
+      <div class="subhdr">
+        <h2>Month-wise Master Summary</h2>
+        <span class="muted" id="monthwiseTotalLbl"></span>
+      </div>
+      <div id="monthwiseList"></div>
+    </div>
 
     <div class="card">
       <div class="subhdr">
@@ -351,21 +360,63 @@
     </div>
 
     <div class="card ai-card">
-      <h2>Offline AI & Space Manager</h2>
-      <p class="muted" id="storageStatus" style="margin:0 0 8px">Checking browser storage & WebGPU…</p>
-      <label for="aiModelSelect">Active AI Engine</label>
+      <h2>✦ Connect Free AI (Gemini / Groq) or Paid (ChatGPT / Claude)</h2>
+      <p class="muted" style="margin:0 0 8px">Google Gemini &amp; Groq give <b>100% FREE API keys</b> (no card needed). Built-in 0 MB Smart AI &amp; WebGPU models are also always free with no key.</p>
+      <div class="chips" style="margin:0 0 6px">
+        <a class="chip" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="text-decoration:none">Get Free Gemini Key ↗</a>
+        <a class="chip" href="https://console.groq.com/keys" target="_blank" rel="noopener" style="text-decoration:none">Get Free Groq Key ↗</a>
+      </div>
+      <label for="cloudProvider">AI Provider</label>
+      <select id="cloudProvider">
+        <option value="none">Off (Use Free Offline AI only)</option>
+        <option value="gemini">Google Gemini — Free Tier (Recommended)</option>
+        <option value="groq">Groq Llama 3.3 — Free Tier</option>
+        <option value="openai">OpenAI ChatGPT (API key)</option>
+        <option value="claude">Anthropic Claude (API key)</option>
+      </select>
+      <label for="cloudModel">Model ID</label>
+      <input id="cloudModel" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-haiku-4-5">
+      <label for="cloudKey">API Key</label>
+      <input id="cloudKey" type="password" placeholder="Paste API key (kept private)">
+      <label for="cloudStorageMode">Where to store key</label>
+      <select id="cloudStorageMode">
+        <option value="account">Save privately in my Google account (via Apps Script)</option>
+        <option value="phone">Keep on this phone only</option>
+      </select>
+      <div style="height:10px"></div>
+      <div class="row">
+        <button type="button" id="btnSaveCloudAI">Save AI Connection</button>
+        <button type="button" class="ghost shrink" id="btnTestCloudAI">Test AI</button>
+      </div>
+      <p class="muted" id="cloudStatus" style="margin:8px 0 0"></p>
+      <div class="alert-err" id="cloudErr"></div>
+    </div>
+
+    <div class="card">
+      <h2>Offline AI &amp; Space Manager</h2>
+      <p class="muted" id="storageStatus" style="margin:0 0 8px">Checking browser storage &amp; WebGPU…</p>
+      <label for="aiModelSelect">Offline Fallback / Local LLM</label>
       <select id="aiModelSelect"></select>
       <div class="prog-wrap" id="aiProgWrap" style="display:none"><div class="prog-bar" id="aiProgBar"></div></div>
       <p class="muted" id="aiStatusText" style="margin:6px 0 10px"></p>
-      <div class="row">
+      <div class="alert-err" id="aiErrBox"></div>
+      <div class="row" style="margin-top:8px">
         <button type="button" id="btnLoadLLM">Enable / Download Selected</button>
         <button type="button" class="danger shrink" id="btnClearLLM" title="Free phone storage">Free Space</button>
       </div>
     </div>
 
     <div class="card">
-      <h2>Appearance, Defaults & Reminders</h2>
-      <label for="themeSelect">Theme</label>
+      <h2>Colors, Themes &amp; Defaults</h2>
+      <label>Color Palette</label>
+      <div class="swatch-grid" id="paletteSwatches">
+        <button type="button" class="swatch-btn" data-pal="ocean"><span class="swatch-dot" style="background:linear-gradient(135deg,#1e3a8a,#0ea5e9)"></span>Ocean</button>
+        <button type="button" class="swatch-btn" data-pal="aurora"><span class="swatch-dot" style="background:linear-gradient(135deg,#065f46,#14b8a6)"></span>Aurora</button>
+        <button type="button" class="swatch-btn" data-pal="sunset"><span class="swatch-dot" style="background:linear-gradient(135deg,#db2777,#f97316)"></span>Sunset</button>
+        <button type="button" class="swatch-btn" data-pal="plum"><span class="swatch-dot" style="background:linear-gradient(135deg,#4c1d95,#ec4899)"></span>Plum</button>
+        <button type="button" class="swatch-btn" data-pal="midnight"><span class="swatch-dot" style="background:linear-gradient(135deg,#0f172a,#22d3ee)"></span>Midnight</button>
+      </div>
+      <label for="themeSelect">Light / Dark Mode</label>
       <select id="themeSelect">
         <option value="auto">System Auto</option>
         <option value="light">Light Mode</option>
@@ -383,14 +434,21 @@
     </div>
 
     <div class="card">
-      <h2>Backup & Export (Offline Safe)</h2>
+      <h2>Master Data, Training &amp; Backup</h2>
+      <p class="muted" id="seedStatusLbl" style="margin:0 0 8px">Checking master training data…</p>
+      <div class="row" style="margin-bottom:8px">
+        <button type="button" class="ghost" id="btnImportFile">Import CSV / JSON</button>
+        <button type="button" class="ghost" id="btnReloadSeed">Load Master Seed</button>
+      </div>
+      <input type="file" id="importFileInput" accept=".json,.csv" style="display:none">
       <div class="row">
         <button type="button" class="ghost" id="btnExportJson">Export JSON</button>
-        <button type="button" class="ghost" id="btnExportCsv">Export Logs CSV</button>
+        <button type="button" class="ghost" id="btnExportCsv">Export CSV</button>
+        <button type="button" class="ghost shrink" id="btnForceUpdate">Reload App</button>
       </div>
     </div>
 
-    <p class="muted" style="text-align:center">Work Log AI v2.1 · Offline-first PWA synced with Google Sheets</p>
+    <p class="muted" style="text-align:center">Work Log AI v2.4 · Trained on 1,413 Master Tasks</p>
   </section>
 </main>
 
