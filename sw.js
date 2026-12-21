@@ -1,6 +1,6 @@
 // Service worker: keeps the app itself available offline.
 // Bump VERSION whenever files change so phones pick up updates.
-const VERSION = 'worklog-v3.1';
+const VERSION = 'worklog-v3.2';
 const FILES = [
   './',
   'index.html',
@@ -52,6 +52,19 @@ self.addEventListener('fetch', e => {
           return res;
         });
       })
+    );
+    return;
+  }
+
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(
+      caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then(c => c.put(e.request, copy));
+        }
+        return res;
+      }))
     );
   }
 });

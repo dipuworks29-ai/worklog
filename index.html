@@ -11,12 +11,15 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<canvas id="confettiCanvas"></canvas>
 <header>
   <div class="hdr-title">
     <h1>Dipraj OS</h1>
     <span class="hdr-sub" id="hdrGreeting">Calm &amp; ready</span>
   </div>
   <div class="hdr-right">
+    <span class="badge streak" id="hdrStreakBadge">🔥 0d</span>
+    <span class="badge xp" id="hdrXpBadge">⚡ 0/50</span>
     <span class="badge timer" id="timerBadge" style="display:none">⏱ 25:00</span>
     <span class="badge" id="aiBadge">Smart AI · 0 MB</span>
     <span class="badge" id="net">…</span>
@@ -47,6 +50,49 @@
         <button class="ghost sm" id="btnGoRecurring" type="button">Manage</button>
       </div>
       <div id="recurringHomeList"></div>
+    </div>
+
+    <!-- Headspace Smiling Sun & Calm Breathe Hero -->
+    <div class="card hs-hero" id="hsHeroCard">
+      <div class="hs-hero-text">
+        <h2 id="hsTitle">Take a calm start, Dipraj</h2>
+        <p id="hsSubtitle">One small log, expense, or habit keeps your momentum alive.</p>
+        <button type="button" class="breathe-pill" id="btnBreathe">☀ 1-Min Calm Breathe</button>
+        <div class="breathe-cue" id="breatheCue">Breathe in slowly…</div>
+      </div>
+      <div class="hs-orb-wrap">
+        <div class="hs-halo"></div>
+        <svg class="hs-orb" id="hsOrb" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="hsSunGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FFCB39"/>
+              <stop offset="100%" stop-color="#F47D31"/>
+            </linearGradient>
+          </defs>
+          <path d="M50 6 C76 6 93 24 93 50 C93 77 75 94 49 94 C23 94 7 76 7 49 C7 23 24 6 50 6 Z" fill="url(#hsSunGrad)"/>
+          <path d="M33 43 Q37 38 41 43" fill="none" stroke="#2C2A29" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M59 43 Q63 38 67 43" fill="none" stroke="#2C2A29" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M38 59 Q50 69 62 59" fill="none" stroke="#2C2A29" stroke-width="3.6" stroke-linecap="round"/>
+          <circle cx="29" cy="52" r="4" fill="#FF9E6D" opacity="0.7"/>
+          <circle cx="71" cy="52" r="4" fill="#FF9E6D" opacity="0.7"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Duolingo-style Streak, Freeze & Daily XP Card -->
+    <div class="card duo-card" id="duoStreakCard">
+      <div class="duo-top">
+        <div class="duo-flame-box">
+          <div class="duo-flame" id="duoFlame">🔥</div>
+          <div>
+            <b style="font-size:17px" id="duoStreakTitle">0 Day Streak</b>
+            <div class="muted" id="duoLevelText">Level 1 · 0 / 50 XP today</div>
+          </div>
+        </div>
+        <span class="pill open" id="duoFreezeBadge">❄️ 2 Freezes</span>
+      </div>
+      <div class="week-strip" id="weekStreakStrip"></div>
+      <div class="xp-bar-wrap"><div class="xp-bar-fill" id="duoXpBar" style="width:0%"></div></div>
     </div>
 
     <!-- Instagram-style Story Quick Actions -->

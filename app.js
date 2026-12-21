@@ -210,8 +210,182 @@ function applyTheme() {
 
   const hr = new Date().getHours();
   $('hdrGreeting').textContent = hr < 12 ? 'Good morning, Dipraj' : hr < 17 ? 'Good afternoon, Dipraj' : 'Good evening, Dipraj';
+  if ($('hsTitle')) {
+    $('hsTitle').textContent = hr < 12 ? 'Take a calm morning breath' : hr < 17 ? 'Steady & mindful afternoon' : 'Wind down & capture your wins';
+  }
 }
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ============================================================================
+// Headspace Breathing Guide + Duolingo Streak / XP + Confetti Engine
+// ============================================================================
+
+let breatheTimer = null;
+$('btnBreathe').addEventListener('click', () => {
+  if (breatheTimer) {
+    clearInterval(breatheTimer);
+    breatheTimer = null;
+    $('hsOrb').classList.remove('breathing');
+    $('breatheCue').style.display = 'none';
+    $('btnBreathe').textContent = '☀ 1-Min Calm Breathe';
+    return;
+  }
+  $('hsOrb').classList.add('breathing');
+  $('breatheCue').style.display = 'block';
+  $('btnBreathe').textContent = '■ Stop Breathing';
+  const cues = ['Breathe in slowly (4s)…', 'Hold gently…', 'Breathe out slowly (4s)…', 'Rest & reset…'];
+  let step = 0;
+  $('breatheCue').textContent = cues[0];
+  breatheTimer = setInterval(() => {
+    step = (step + 1) % cues.length;
+    $('breatheCue').textContent = cues[step];
+  }, 3000);
+  setTimeout(() => {
+    if (breatheTimer) $('btnBreathe').click();
+  }, 60000);
+});
+
+function launchConfetti() {
+  const canvas = $('confettiCanvas');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const colors = ['#F47D31', '#FFCB39', '#58CC02', '#1CB0F6', '#EC4899', '#8B7CFF'];
+  const parts = Array.from({ length: 65 }, () => ({
+    x: canvas.width * (0.2 + Math.random() * 0.6),
+    y: canvas.height * 0.35,
+    vx: (Math.random() - 0.5) * 11,
+    vy: -Math.random() * 11 - 3,
+    size: 5 + Math.random() * 6,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    rot: Math.random() * 360,
+    vr: (Math.random() - 0.5) * 12
+  }));
+  let frame = 0;
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of parts) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.32;
+      p.rot += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate((p.rot * Math.PI) / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+      ctx.restore();
+    }
+    frame++;
+    if (frame < 75) requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  requestAnimationFrame(tick);
+}
+
+function getAllActiveDatesSet() {
+  const set = new Set();
+  for (const e of store.get('queue', [])) if (e.date) set.add(e.date);
+  for (const f of store.get('finance', [])) if (!f.archived && f.date) set.add(f.date);
+  for (const h of store.get('habitLogs', [])) if (h.done && h.date) set.add(h.date);
+  for (const n of store.get('notes', [])) if (!n.archived && n.date) set.add(n.date);
+  const s = store.get('stats', {}) || {};
+  for (const d of (s.last14 || [])) if (d.count > 0 && d.date) set.add(d.date);
+  for (const r of (s.recent || [])) if (r.date) set.add(r.date);
+  for (const d of (store.get('gamify', {}).activeDates || [])) set.add(d);
+  return set;
+}
+
+function renderStreakCard() {
+  const today = todayStr();
+  const activeSet = getAllActiveDatesSet();
+  const g = store.get('gamify', { xpTotal: 0, xpDay: today, xpToday: 0, freezes: 2, frozenDates: [] });
+  if (g.xpDay !== today) {
+    g.xpDay = today;
+    g.xpToday = 0;
+    store.set('gamify', g);
+  }
+
+  // Compute consecutive streak (with automatic 1-day Freeze protection if freezes > 0)
+  let streak = 0;
+  let freezesLeft = Number(g.freezes ?? 2);
+  const frozenSet = new Set(g.frozenDates || []);
+  let cur = activeSet.has(today) ? today : shiftDate(today, -1);
+
+  for (let i = 0; i < 365; i++) {
+    if (activeSet.has(cur)) {
+      streak++;
+      cur = shiftDate(cur, -1);
+    } else if (frozenSet.has(cur)) {
+      streak++;
+      cur = shiftDate(cur, -1);
+    } else if (freezesLeft > 0 && streak > 0 && activeSet.has(shiftDate(cur, -1))) {
+      // Auto-apply streak freeze if user missed exactly 1 day
+      freezesLeft--;
+      frozenSet.add(cur);
+      streak++;
+      cur = shiftDate(cur, -1);
+    } else {
+      break;
+    }
+  }
+
+  const level = Math.floor((Number(g.xpTotal) || 0) / 150) + 1;
+  const dailyGoal = 50;
+  const xpToday = Number(g.xpToday) || 0;
+  const pct = Math.min(100, Math.round((xpToday / dailyGoal) * 100));
+
+  $('hdrStreakBadge').textContent = `🔥 ${streak}d`;
+  $('hdrXpBadge').textContent = `⚡ ${xpToday}/${dailyGoal}`;
+  $('duoStreakTitle').textContent = `${streak} Day Streak`;
+  $('duoLevelText').textContent = `Level ${level} · ${xpToday} / ${dailyGoal} XP today`;
+  $('duoFreezeBadge').textContent = `❄️ ${freezesLeft} Freeze${freezesLeft === 1 ? '' : 's'}`;
+  $('duoXpBar').style.width = `${pct}%`;
+
+  // Render 7-day week strip (Mon..Sun or last 7 days ending today)
+  const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const nodes = [];
+  for (let i = -6; i <= 0; i++) {
+    const dt = shiftDate(today, i);
+    const dObj = new Date(dt + 'T00:00:00');
+    const lbl = dayLetters[dObj.getDay()];
+    const isDone = activeSet.has(dt);
+    const isFrozen = !isDone && frozenSet.has(dt);
+    const isToday = dt === today;
+    const cls = `${isDone ? 'done' : isFrozen ? 'frozen' : ''} ${isToday ? 'today' : ''}`;
+    const icon = isDone ? '🔥' : isFrozen ? '❄️' : (isToday ? '●' : '');
+    nodes.push(`<div class="day-node ${cls}" title="${dt}"><div class="day-circle">${icon}</div><span>${lbl}</span></div>`);
+  }
+  $('weekStreakStrip').innerHTML = nodes.join('');
+}
+
+function awardXP(points, label, celebrate = false) {
+  const today = todayStr();
+  const prevDates = getAllActiveDatesSet();
+  const firstToday = !prevDates.has(today);
+  const g = store.get('gamify', { xpTotal: 0, xpDay: today, xpToday: 0, freezes: 2, frozenDates: [], activeDates: [] });
+  if (g.xpDay !== today) { g.xpDay = today; g.xpToday = 0; }
+  const prevTodayXP = g.xpToday;
+  g.xpToday += points;
+  g.xpTotal = (Number(g.xpTotal) || 0) + points;
+  const activeDates = new Set(g.activeDates || []);
+  activeDates.add(today);
+  g.activeDates = Array.from(activeDates).slice(-60);
+  store.set('gamify', g);
+  renderStreakCard();
+
+  const hitGoal = prevTodayXP < 50 && g.xpToday >= 50;
+  if (celebrate || firstToday || hitGoal) {
+    launchConfetti();
+    toast(hitGoal ? `🎉 Daily 50 XP Goal hit! +${points} XP` : firstToday ? `🔥 Streak extended! +${points} XP` : `🏆 ${label} +${points} XP`);
+  } else {
+    toast(`${label} · +${points} XP`);
+  }
+}
+
+$('hdrStreakBadge').addEventListener('click', () => switchView('home'));
+$('hdrXpBadge').addEventListener('click', () => switchView('life', 'focus'));
 
 // ============================================================================
 // Apps Script API Client
@@ -695,7 +869,7 @@ $('form').addEventListener('submit', async ev => {
   renderGlance();
   renderTodayFeed();
   renderRecentHistory();
-  toast('Work entry saved');
+  awardXP(15, 'Work logged');
   await syncAllQueues(false);
 });
 
@@ -930,8 +1104,9 @@ async function saveFinanceItem(item) {
   const fq = store.get('financeQueue', []).filter(x => x.id !== item.id);
   fq.push(item);
   store.set('financeQueue', fq);
-  renderFinance(); renderBudgets(ym, monthItems); renderRecurring(); renderQueue(); renderGlance(); renderTodayFeed();
-  toast(item.archived ? 'Transaction deleted' : `Saved ${item.type} ${fmtINR(item.amount)}`);
+  renderFinance(); renderQueue(); renderGlance(); renderTodayFeed();
+  if (item.archived) toast('Transaction deleted');
+  else awardXP(10, `${item.type} ${fmtINR(item.amount)}`);
   await syncAllQueues(false);
 }
 
@@ -1175,7 +1350,9 @@ async function saveGoalItem(g) {
   gq.push(g);
   store.set('goalQueue', gq);
   renderGoals(); renderQueue(); renderTodayFeed();
-  toast(g.archived ? 'Removed' : g.progress >= 100 ? `🏆 Milestone achieved: ${g.title}!` : 'Goal saved');
+  if (g.archived) toast('Removed');
+  else if (g.progress >= 100) awardXP(30, `Milestone: ${g.title}`, true);
+  else awardXP(10, 'Goal saved');
   await syncAllQueues(false);
 }
 
@@ -1364,7 +1541,9 @@ $('habitsList').addEventListener('click', async ev => {
   if (idx >= 0) logs[idx] = entry; else logs.push(entry);
   store.set('habitLogs', logs);
   store.set('habitLogQueue', [...store.get('habitLogQueue', []).filter(l => l.clientId !== entry.clientId), entry]);
-  renderHabits(); renderQueue(); await syncAllQueues(false);
+  renderHabits(); renderQueue();
+  if (entry.done) awardXP(10, `${h.name} checked`);
+  await syncAllQueues(false);
 });
 
 // Notes
@@ -1857,7 +2036,7 @@ async function refreshMeta(throwOnError = false) {
     if (Array.isArray(m.allLogs)) store.set('allLogs', m.allLogs);
     if (m.resume) store.set('resume', m.resume);
     if (m.aiConfig) store.set('serverAiConfig', m.aiConfig);
-    renderForm(); renderTasks(); renderEditableLogs(); renderFinance(); renderGoals(); renderNotes(); renderHabits(); loadTodayCheckinUI(); renderGlance(); renderTodayFeed(); updateAIStatusUI();
+    renderForm(); renderTasks(); renderEditableLogs(); renderFinance(); renderGoals(); renderNotes(); renderHabits(); loadTodayCheckinUI(); renderGlance(); renderTodayFeed(); renderStreakCard(); updateAIStatusUI();
   } catch (e) { if (throwOnError) throw e; }
 }
 
@@ -1951,6 +2130,7 @@ loadTodayCheckinUI();
 loadResumeUI();
 renderGlance();
 renderTodayFeed();
+renderStreakCard();
 renderMonthwise();
 renderTimer();
 if (store.get('timer', null)) timerInterval = setInterval(renderTimer, 1000);
