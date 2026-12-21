@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1b365d">
-  <title>Work Log AI</title>
+  <meta name="theme-color" content="#faf7f2">
+  <title>Dipraj OS · Work, Money, Goals &amp; AI</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -13,8 +13,8 @@
 <body>
 <header>
   <div class="hdr-title">
-    <h1>Work Log AI</h1>
-    <span class="hdr-sub" id="hdrGreeting">Ready to log</span>
+    <h1>Dipraj OS</h1>
+    <span class="hdr-sub" id="hdrGreeting">Calm &amp; ready</span>
   </div>
   <div class="hdr-right">
     <span class="badge timer" id="timerBadge" style="display:none">⏱ 25:00</span>
@@ -24,14 +24,14 @@
 </header>
 
 <main>
-  <!-- ========== LOG ========== -->
-  <section id="v-log" class="view on">
+  <!-- ==================== HOME ==================== -->
+  <section id="v-home" class="view on">
     <div class="card queue" id="queueCard" style="display:none">
-      <div class="subhdr" style="margin:0 0 6px">
+      <div class="subhdr" style="margin:0 0 4px">
         <b id="queueText"></b>
         <button class="ghost sm" id="btnSyncNow" type="button">Sync now</button>
       </div>
-      <p class="muted" style="margin:0">Saved safely on this phone. Syncs to Google Sheets when online.</p>
+      <p class="muted" style="margin:0">Saved safely offline. Syncs to your Google Sheet when online.</p>
     </div>
 
     <div class="card reminder-card" id="reminderBanner" style="display:none">
@@ -41,38 +41,91 @@
       </div>
     </div>
 
-    <!-- Today at a glance -->
-    <div class="glance">
-      <button type="button" class="glance-btn" data-jump="stats"><b id="glToday">0</b><span>Today</span></button>
-      <button type="button" class="glance-btn" data-jump="tasks"><b id="glOpen">0</b><span>Open</span></button>
-      <button type="button" class="glance-btn" data-jump="track:habits"><b id="glHabits">0/0</b><span>Habits</span></button>
-      <button type="button" class="glance-btn" data-jump="stats"><b id="glStreak">0d</b><span>Streak</span></button>
+    <div class="card queue" id="recurringHomeBanner" style="display:none">
+      <div class="subhdr" style="margin:0 0 6px">
+        <b style="font-size:13.5px">Due Bills &amp; SIPs This Month</b>
+        <button class="ghost sm" id="btnGoRecurring" type="button">Manage</button>
+      </div>
+      <div id="recurringHomeList"></div>
     </div>
 
-    <!-- AI Smart Capture -->
-    <div class="card ai-card">
+    <!-- Instagram-style Story Quick Actions -->
+    <div class="story-strip" id="storyStrip">
+      <button type="button" class="story-item" data-story="work">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span></span>
+        <span class="lbl">Work Log</span>
+      </button>
+      <button type="button" class="story-item" data-story="expense">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span></span>
+        <span class="lbl">Expense</span>
+      </button>
+      <button type="button" class="story-item" data-story="income">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span></span>
+        <span class="lbl">Income</span>
+      </button>
+      <button type="button" class="story-item" data-story="goal">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></span></span>
+        <span class="lbl">Goal</span>
+      </button>
+      <button type="button" class="story-item" data-story="milestone">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M6 4h12v6a6 6 0 0 1-12 0V4zM12 16v4M8 20h8"/></svg></span></span>
+        <span class="lbl">Milestone</span>
+      </button>
+      <button type="button" class="story-item" data-story="habit">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></span></span>
+        <span class="lbl">Habits</span>
+      </button>
+      <button type="button" class="story-item" data-story="resume">
+        <span class="story-ring"><span class="story-inner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span></span>
+        <span class="lbl">Resume</span>
+      </button>
+    </div>
+
+    <!-- Calm Glance -->
+    <div class="glance">
+      <button type="button" class="glance-btn" data-jump="work:log"><b id="glToday">0</b><span>Work Today</span></button>
+      <button type="button" class="glance-btn" data-jump="work:tasks"><b id="glOpen">0</b><span>Open Tasks</span></button>
+      <button type="button" class="glance-btn" data-jump="life:money"><b id="glNet">₹0</b><span>Month Net</span></button>
+      <button type="button" class="glance-btn" data-jump="life:focus"><b id="glHabits">0/0</b><span>Habits</span></button>
+    </div>
+
+    <!-- Universal AI Capture -->
+    <div class="card ai-hero">
       <div class="subhdr">
-        <h2>✦ AI Quick Capture</h2>
-        <span class="muted" id="aiParseMeta">Type, paste multiple lines, or speak</span>
+        <h2>✦ Smart Capture</h2>
+        <span class="muted" id="aiParseMeta">Work, ₹ Expense, Goal, or Note</span>
       </div>
       <div class="chips" id="presetChips">
-        <button type="button" class="chip" data-preset="Sent update to ">Sent update</button>
-        <button type="button" class="chip" data-preset="Followed up with ">Follow-up</button>
-        <button type="button" class="chip" data-preset="Meeting with ">Meeting</button>
-        <button type="button" class="chip" data-preset="Blocked on ">Blocker</button>
-        <button type="button" class="chip" data-preset="Note: ">Idea / Note</button>
+        <button type="button" class="chip" data-preset="Spent ₹">Spent ₹</button>
+        <button type="button" class="chip" data-preset="Received ₹">Received ₹</button>
+        <button type="button" class="chip" data-preset="Sent update to ">Work Update</button>
+        <button type="button" class="chip" data-preset="Goal: ">New Goal</button>
+        <button type="button" class="chip" data-preset="Milestone: ">Milestone</button>
       </div>
-      <textarea id="aiRaw" style="min-height:68px" placeholder="e.g. Sent jury list to Hardik sir for SFIC, pending his ok. Also called Saksham team for H-West survey."></textarea>
-      <div class="row" style="margin-top:8px">
-        <button type="button" id="btnAiFill">✦ AI Fill</button>
-        <button type="button" class="ghost shrink" id="btnVoice" title="Voice input">🎤 Speak</button>
-        <button type="button" class="ghost shrink" id="btnAsNote" title="Save directly as Quick Note">✎ Note</button>
+      <textarea id="aiRaw" style="min-height:72px" placeholder="Try: 'spent 320 on uber to bandra' OR 'sent SFIC jury list to Hardik sir, pending ok' OR 'Goal: complete Power BI project'"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button type="button" id="btnAiFill">✦ Smart Route &amp; Fill</button>
+        <button type="button" class="ghost shrink" id="btnVoice">🎤 Speak</button>
+        <button type="button" class="ghost shrink" id="btnAsNote">✎ Note</button>
       </div>
       <div class="alert-err" id="aiErrBanner"></div>
     </div>
 
-    <!-- Batch Multi-Task Preview (shown when AI detects 2+ tasks) -->
-    <div class="card ai-card" id="batchPreviewCard" style="display:none">
+    <!-- Inline Smart Route Preview (for Finance / Goal / Note detected from Home) -->
+    <div class="card ai-hero" id="smartRouteCard" style="display:none">
+      <div class="subhdr">
+        <h2 id="srTitle">Detected Entry</h2>
+        <button type="button" class="ghost sm" id="btnCancelSmartRoute">Dismiss</button>
+      </div>
+      <p id="srSummary" style="margin:0 0 10px;font-size:14px"></p>
+      <div class="row">
+        <button type="button" class="ok" id="btnConfirmSmartRoute">Save Entry</button>
+        <button type="button" class="ghost shrink" id="btnEditSmartRoute">Edit Details</button>
+      </div>
+    </div>
+
+    <!-- Batch Multi-Task Preview -->
+    <div class="card ai-hero" id="batchPreviewCard" style="display:none">
       <div class="subhdr">
         <h2>Batch Drafts (<span id="batchCount">0</span>)</h2>
         <button type="button" class="ghost sm" id="btnCancelBatch">Cancel</button>
@@ -82,87 +135,286 @@
       <button type="button" class="ok" id="btnSaveBatch">Save All Entries</button>
     </div>
 
-    <!-- Structured Work Log Form -->
-    <form class="card" id="form" autocomplete="off">
-      <label for="desc">What did you do? *</label>
-      <textarea id="desc" required placeholder="Clean description (AI fills this or type directly)"></textarea>
-
-      <label for="project">Project *</label>
-      <div class="chips" id="recentProjChips"></div>
-      <select id="project" required></select>
-
-      <label for="pillar">Major pillar</label>
-      <select id="pillar"></select>
-
-      <div class="row">
-        <div><label for="status">Status</label><select id="status"></select></div>
-        <div><label for="date">Date</label><input type="date" id="date"></div>
-      </div>
-
-      <details id="moreDetails">
-        <summary>More details (optional)</summary>
-        <label for="role">My role</label><select id="role"></select>
-        <label for="raisedBy">Raised / requested by</label><input id="raisedBy" placeholder="Dipraj">
-        <label for="input">Input data / source</label><input id="input">
-        <label for="action">Action / method used</label><input id="action">
-        <label for="output">Output / artifact</label><input id="output">
-        <label for="remarks">Next action / remarks</label><input id="remarks">
-      </details>
-
-      <div style="height:12px"></div>
-      <button type="submit">Save entry</button>
-      <p class="muted" id="nextId" style="text-align:center;margin:8px 0 0"></p>
-    </form>
-  </section>
-
-  <!-- ========== TASKS & FOLLOW-UPS ========== -->
-  <section id="v-tasks" class="view">
-    <div class="seg" id="segTasks">
-      <button type="button" class="on" data-tmode="all">All Open (<span id="openTasksCount">0</span>)</button>
-      <button type="button" data-tmode="followup">Waiting On / Follow-ups (<span id="followupCount">0</span>)</button>
-    </div>
-
-    <div class="card ai-card" id="followUpBox" style="display:none">
-      <div class="subhdr">
-        <h2>✉ AI Follow-up Draft</h2>
-        <button type="button" class="ghost sm" id="btnCloseFollowUp">Close</button>
-      </div>
-      <textarea id="followUpText" style="min-height:74px"></textarea>
-      <div style="height:8px"></div>
-      <button type="button" id="btnCopyFollowUp">Copy message for WhatsApp / Email</button>
-    </div>
-
+    <!-- Today's Unified Feed -->
     <div class="card">
       <div class="subhdr">
-        <h2 id="tasksHeader">Open Items</h2>
-        <button class="ghost sm" id="btnRefreshTasks" type="button">Refresh</button>
+        <h2>Today's Feed</h2>
+        <span class="muted" id="todayFeedDate"></span>
       </div>
-      <input id="taskSearch" placeholder="Search tasks, ID, person, or remarks…">
-      <div class="row" style="margin-top:8px">
-        <select id="taskFilterProject"><option value="">All projects</option></select>
-        <select id="taskFilterStatus">
-          <option value="">All open statuses</option>
-          <option value="Open">Open</option>
-          <option value="In progress">In progress</option>
-          <option value="Blocked">Blocked</option>
-        </select>
-      </div>
-    </div>
-    <div class="card" id="tasksList">
-      <p class="muted">No open tasks loaded yet.</p>
+      <div id="todayFeed"><p class="muted">Nothing logged yet today — capture your first moment above.</p></div>
     </div>
   </section>
 
-  <!-- ========== TRACK (FOCUS, HABITS, NOTES) ========== -->
-  <section id="v-track" class="view">
-    <div class="seg" id="segTrack">
-      <button type="button" class="on" data-sub="focus">Focus & Day</button>
-      <button type="button" data-sub="habits">Habits</button>
-      <button type="button" data-sub="notes">Notes & Ideas</button>
+  <!-- ==================== WORK ==================== -->
+  <section id="v-work" class="view">
+    <div class="seg" id="segWork">
+      <button type="button" class="on" data-wsub="log">Log Work</button>
+      <button type="button" data-wsub="tasks">Open Tasks (<span id="openTasksCount">0</span>)</button>
+      <button type="button" data-wsub="editor">Edit Entries</button>
     </div>
 
-    <!-- Sub-view: Focus Timer + Top 3 MITs + Mood/Energy -->
-    <div id="sub-focus">
+    <!-- Work Sub: Log Form -->
+    <div id="wsub-log">
+      <form class="card" id="form" autocomplete="off">
+        <h2>Log Work Activity</h2>
+        <label for="desc">What did you do? *</label>
+        <textarea id="desc" required placeholder="Clean description"></textarea>
+
+        <label for="project">Project *</label>
+        <div class="chips" id="recentProjChips"></div>
+        <select id="project" required></select>
+
+        <label for="pillar">Major pillar</label>
+        <select id="pillar"></select>
+
+        <div class="row">
+          <div><label for="status">Status</label><select id="status"></select></div>
+          <div><label for="date">Date</label><input type="date" id="date"></div>
+        </div>
+
+        <details id="moreDetails">
+          <summary>More details (optional)</summary>
+          <label for="role">My role</label><select id="role"></select>
+          <label for="raisedBy">Raised / requested by</label><input id="raisedBy" placeholder="Dipraj">
+          <label for="input">Input data / source</label><input id="input">
+          <label for="action">Action / method used</label><input id="action">
+          <label for="output">Output / artifact</label><input id="output">
+          <label for="remarks">Next action / remarks</label><input id="remarks">
+        </details>
+
+        <div style="height:12px"></div>
+        <button type="submit">Save Work Entry</button>
+        <p class="muted" id="nextId" style="text-align:center;margin:8px 0 0"></p>
+      </form>
+    </div>
+
+    <!-- Work Sub: Open Tasks & Follow-ups -->
+    <div id="wsub-tasks" style="display:none">
+      <div class="seg" id="segTasks">
+        <button type="button" class="on" data-tmode="all">All Open</button>
+        <button type="button" data-tmode="followup">Waiting On (<span id="followupCount">0</span>)</button>
+      </div>
+
+      <div class="card ai-hero" id="followUpBox" style="display:none">
+        <div class="subhdr">
+          <h2>✉ AI Follow-up Draft</h2>
+          <button type="button" class="ghost sm" id="btnCloseFollowUp">Close</button>
+        </div>
+        <textarea id="followUpText" style="min-height:74px"></textarea>
+        <div style="height:8px"></div>
+        <button type="button" id="btnCopyFollowUp">Copy message for WhatsApp / Email</button>
+      </div>
+
+      <div class="card">
+        <div class="subhdr">
+          <h2 id="tasksHeader">Open Items</h2>
+          <button class="ghost sm" id="btnRefreshTasks" type="button">Refresh</button>
+        </div>
+        <input id="taskSearch" placeholder="Search tasks, ID, person, or remarks…">
+        <div class="row" style="margin-top:8px">
+          <select id="taskFilterProject"><option value="">All projects</option></select>
+          <select id="taskFilterStatus">
+            <option value="">All open statuses</option>
+            <option value="Open">Open</option>
+            <option value="In progress">In progress</option>
+            <option value="Blocked">Blocked</option>
+          </select>
+        </div>
+      </div>
+      <div class="card" id="tasksList"><p class="muted">No open tasks loaded yet.</p></div>
+    </div>
+
+    <!-- Work Sub: Direct Web Entry Editor -->
+    <div id="wsub-editor" style="display:none">
+      <div class="card">
+        <div class="subhdr">
+          <h2>Edit Any Google Sheet Entry</h2>
+          <button type="button" class="ghost sm" id="btnLoadEditableLogs">Sync Sheet</button>
+        </div>
+        <p class="muted" style="margin:0 0 8px">Fix typos, update statuses, change projects, or remove test entries directly in your Google Sheet.</p>
+        <input id="editorSearch" placeholder="Search by MT-ID, description, project, or date…">
+      </div>
+      <div class="card" id="editorList"><p class="muted">Connect your Google Sheet or load entries to edit.</p></div>
+    </div>
+  </section>
+
+  <!-- ==================== LIFE (MONEY, GOALS, HABITS, NOTES) ==================== -->
+  <section id="v-life" class="view">
+    <div class="seg" id="segLife">
+      <button type="button" class="on" data-lsub="money">Money</button>
+      <button type="button" data-lsub="goals">Goals &amp; Milestones</button>
+      <button type="button" data-lsub="focus">Habits &amp; Focus</button>
+      <button type="button" data-lsub="notes">Notes</button>
+    </div>
+
+    <!-- Life Sub: Money (Income, Expenses, Investments) -->
+    <div id="lsub-money">
+      <div class="card">
+        <div class="subhdr">
+          <h2>Monthly Cashflow</h2>
+          <input type="month" id="finMonthFilter" class="shrink" style="padding:6px 10px;font-size:12.5px">
+        </div>
+        <div class="kpis" style="margin-bottom:0">
+          <div class="kpi"><b id="finInc" style="color:var(--ok)">₹0</b><span>Income</span></div>
+          <div class="kpi"><b id="finExp" style="color:var(--bad)">₹0</b><span>Expenses</span></div>
+          <div class="kpi"><b id="finInv">₹0</b><span>Invested</span></div>
+          <div class="kpi"><b id="finNet">₹0</b><span>Net Balance</span></div>
+        </div>
+      </div>
+
+      <form class="card" id="finForm">
+        <h2>Add Transaction</h2>
+        <div class="row">
+          <div>
+            <label for="finType">Type</label>
+            <select id="finType">
+              <option value="Expense">Expense</option>
+              <option value="Income">Income</option>
+              <option value="Investment">Investment</option>
+            </select>
+          </div>
+          <div>
+            <label for="finAmount">Amount (₹) *</label>
+            <input type="number" id="finAmount" min="0" step="any" required placeholder="0">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="finCat">Category</label>
+            <select id="finCat">
+              <option>Food &amp; Dining</option>
+              <option>Transport</option>
+              <option>Bills &amp; Rent</option>
+              <option>Shopping</option>
+              <option>Health</option>
+              <option>Learning &amp; Tools</option>
+              <option>Salary / Stipend</option>
+              <option>Freelance</option>
+              <option>SIP / Savings</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="finMode">Mode</label>
+            <select id="finMode">
+              <option>UPI</option>
+              <option>Card</option>
+              <option>Bank</option>
+              <option>Cash</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label for="finDate">Date</label><input type="date" id="finDate"></div>
+          <div><label for="finNote">Note</label><input id="finNote" placeholder="e.g. Uber to office"></div>
+        </div>
+        <div style="height:12px"></div>
+        <button type="submit">Save Transaction</button>
+      </form>
+
+      <div class="card" id="budgetsCard">
+        <div class="subhdr">
+          <h2>Monthly Budget Targets</h2>
+          <span class="muted" id="budgetTotalLbl">Set caps below</span>
+        </div>
+        <div id="budgetBars"><p class="muted">No budget caps set yet.</p></div>
+        <details id="budgetDetails">
+          <summary>Set monthly category caps (₹)</summary>
+          <div class="row"><div><label for="budFood">Food &amp; Dining</label><input type="number" id="budFood" min="0" placeholder="6000"></div><div><label for="budTransport">Transport</label><input type="number" id="budTransport" min="0" placeholder="3000"></div></div>
+          <div class="row"><div><label for="budBills">Bills &amp; Rent</label><input type="number" id="budBills" min="0" placeholder="15000"></div><div><label for="budShopping">Shopping</label><input type="number" id="budShopping" min="0" placeholder="4000"></div></div>
+          <div class="row"><div><label for="budHealth">Health</label><input type="number" id="budHealth" min="0" placeholder="2000"></div><div><label for="budLearning">Learning &amp; Tools</label><input type="number" id="budLearning" min="0" placeholder="2000"></div></div>
+          <label for="budOther">Other</label><input type="number" id="budOther" min="0" placeholder="2000">
+          <div style="height:10px"></div>
+          <button type="button" class="ghost" id="btnSaveBudgets">Save Budget Targets</button>
+        </details>
+      </div>
+
+      <div class="card" id="recurringCard">
+        <div class="subhdr">
+          <h2>Recurring Bills &amp; SIPs</h2>
+          <span class="muted" id="recDueCountLbl">0 due</span>
+        </div>
+        <div id="recurringList"><p class="muted">Add Rent, Wi-Fi, Subscriptions, or monthly SIPs below.</p></div>
+        <details id="recDetails">
+          <summary>+ Add recurring bill / SIP / salary</summary>
+          <form id="recForm" style="margin-top:8px">
+            <label for="recTitle">Title *</label>
+            <input id="recTitle" required placeholder="e.g. Room Rent, JioFiber Wi-Fi, Nifty 50 SIP">
+            <div class="row">
+              <div><label for="recType">Type</label><select id="recType"><option value="Expense">Expense</option><option value="Investment">Investment (SIP)</option><option value="Income">Income</option></select></div>
+              <div><label for="recAmount">Amount (₹) *</label><input type="number" id="recAmount" min="1" step="any" required placeholder="5000"></div>
+            </div>
+            <div class="row">
+              <div><label for="recCat">Category</label><select id="recCat"><option>Bills &amp; Rent</option><option>SIP / Savings</option><option>Learning &amp; Tools</option><option>Food &amp; Dining</option><option>Transport</option><option>Salary / Stipend</option><option>Other</option></select></div>
+              <div><label for="recDay">Due Day (1–31)</label><input type="number" id="recDay" min="1" max="31" value="5"></div>
+            </div>
+            <label for="recMode">Mode</label>
+            <select id="recMode"><option>UPI</option><option>Bank</option><option>Card</option><option>Cash</option></select>
+            <div style="height:10px"></div>
+            <button type="submit" class="ghost">Save Recurring Rule</button>
+          </form>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>Spending by Category</h2>
+        <div id="finCatBars"><p class="muted">No expenses this month yet.</p></div>
+      </div>
+
+      <div class="card">
+        <h2>Recent Transactions</h2>
+        <div id="finList"><p class="muted">No transactions logged yet.</p></div>
+      </div>
+    </div>
+
+    <!-- Life Sub: Goals & Personal Milestones -->
+    <div id="lsub-goals" style="display:none">
+      <form class="card" id="goalForm">
+        <h2>Add Goal or Personal Milestone</h2>
+        <div class="row">
+          <div>
+            <label for="goalType">Type</label>
+            <select id="goalType">
+              <option value="Goal">Goal (Track Progress)</option>
+              <option value="Milestone">Personal Milestone (Achievement)</option>
+            </select>
+          </div>
+          <div>
+            <label for="goalCat">Area</label>
+            <select id="goalCat">
+              <option>Career</option>
+              <option>Finance</option>
+              <option>Learning</option>
+              <option>Health</option>
+              <option>Personal</option>
+            </select>
+          </div>
+        </div>
+        <label for="goalTitle">Title *</label>
+        <input id="goalTitle" required placeholder="e.g. Master Power BI + SQL portfolio, Save ₹1L, Run 5km">
+        <div class="row">
+          <div><label for="goalTargetDate">Target / Achieved Date</label><input type="date" id="goalTargetDate"></div>
+          <div><label for="goalProgress">Progress (%)</label><input type="number" id="goalProgress" min="0" max="100" value="0"></div>
+        </div>
+        <label for="goalNotes">Notes / Next Step</label>
+        <input id="goalNotes" placeholder="Why this matters or key step">
+        <div style="height:12px"></div>
+        <button type="submit">Save Goal / Milestone</button>
+      </form>
+
+      <div class="card">
+        <h2>Active Goals (<span id="activeGoalsCount">0</span>)</h2>
+        <div id="goalsList"><p class="muted">No active goals yet.</p></div>
+      </div>
+
+      <div class="card">
+        <h2>🏆 Personal Milestones Achieved (<span id="milestonesCount">0</span>)</h2>
+        <div id="milestonesList"><p class="muted">Completed goals &amp; milestones appear here.</p></div>
+      </div>
+    </div>
+
+    <!-- Life Sub: Habits, Focus & Check-in -->
+    <div id="lsub-focus" style="display:none">
       <div class="card">
         <div class="subhdr">
           <h2>Focus Timer (Auto-Log)</h2>
@@ -180,11 +432,27 @@
       </div>
 
       <div class="card">
-        <h2>Today's Top 3 Priorities</h2>
-        <div class="mit-row"><input type="checkbox" id="mit1Done"><input id="mit1" placeholder="Priority #1 (most important)"></div>
+        <div class="subhdr">
+          <h2>Daily Habits</h2>
+          <span class="muted" id="habitDateLbl"></span>
+        </div>
+        <div id="habitsList"><p class="muted">Add your daily habits below.</p></div>
+        <form id="habitForm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+          <h3>Add Habit</h3>
+          <input id="habitName" required placeholder="e.g. Morning planning, Workout, Reading">
+          <div class="row" style="margin-top:8px">
+            <input id="habitTarget" value="Daily" placeholder="Target">
+            <input type="time" id="habitTime">
+            <button type="submit" class="ghost shrink">Add</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Top 3 Priorities &amp; Mood Check-in</h2>
+        <div class="mit-row"><input type="checkbox" id="mit1Done"><input id="mit1" placeholder="Priority #1"></div>
         <div class="mit-row"><input type="checkbox" id="mit2Done"><input id="mit2" placeholder="Priority #2"></div>
         <div class="mit-row"><input type="checkbox" id="mit3Done"><input id="mit3" placeholder="Priority #3"></div>
-
         <label>Mood (1–5)</label>
         <div class="scale-row" id="moodScale">
           <button type="button" class="scale-btn" data-val="1">1 😞</button>
@@ -193,7 +461,6 @@
           <button type="button" class="scale-btn" data-val="4">4 😄</button>
           <button type="button" class="scale-btn" data-val="5">5 🔥</button>
         </div>
-
         <label>Energy (1–5)</label>
         <div class="scale-row" id="energyScale">
           <button type="button" class="scale-btn" data-val="1">1</button>
@@ -202,77 +469,36 @@
           <button type="button" class="scale-btn" data-val="4">4</button>
           <button type="button" class="scale-btn" data-val="5">5</button>
         </div>
-
         <label for="dayReflection">Wins / Reflection</label>
-        <textarea id="dayReflection" style="min-height:60px" placeholder="What went well today? What to improve tomorrow?"></textarea>
+        <textarea id="dayReflection" style="min-height:60px" placeholder="One win today?"></textarea>
         <div style="height:10px"></div>
-        <button type="button" id="btnSaveCheckin">Save Today's Check-in</button>
+        <button type="button" id="btnSaveCheckin">Save Check-in</button>
       </div>
     </div>
 
-    <!-- Sub-view: Habits -->
-    <div id="sub-habits" style="display:none">
-      <div class="card">
-        <div class="subhdr">
-          <h2>Today's Check-in</h2>
-          <span class="muted" id="habitDateLbl"></span>
-        </div>
-        <div id="habitsList">
-          <p class="muted">Add your daily habits or routines below.</p>
-        </div>
-      </div>
-
-      <form class="card" id="habitForm">
-        <h2>Add Habit / Routine</h2>
-        <label for="habitName">Habit name</label>
-        <input id="habitName" required placeholder="e.g. End-of-day log, Deep work 2h, Reading">
-        <div class="row">
-          <div><label for="habitTarget">Target</label><input id="habitTarget" value="Daily"></div>
-          <div><label for="habitTime">Reminder time</label><input type="time" id="habitTime"></div>
-        </div>
-        <div style="height:12px"></div>
-        <button type="submit" class="ghost">Add habit</button>
-      </form>
-    </div>
-
-    <!-- Sub-view: Notes -->
-    <div id="sub-notes" style="display:none">
+    <!-- Life Sub: Notes -->
+    <div id="lsub-notes" style="display:none">
       <form class="card" id="noteForm">
         <h2>Quick Note / Idea / Personal</h2>
         <div class="row">
           <div>
             <label for="noteCat">Category</label>
-            <select id="noteCat">
-              <option>Idea</option>
-              <option>Personal</option>
-              <option>Meeting</option>
-              <option>Follow-up</option>
-              <option>Reference</option>
-            </select>
+            <select id="noteCat"><option>Idea</option><option>Personal</option><option>Meeting</option><option>Follow-up</option><option>Reference</option></select>
           </div>
-          <div>
-            <label for="noteProj">Project (optional)</label>
-            <select id="noteProj"></select>
-          </div>
+          <div><label for="noteProj">Project (optional)</label><select id="noteProj"></select></div>
         </div>
         <label for="noteTitle">Title (optional)</label>
         <input id="noteTitle" placeholder="Short headline">
         <label for="noteBody">Note *</label>
-        <textarea id="noteBody" required style="min-height:72px" placeholder="Capture an idea, reminder, or personal note offline…"></textarea>
+        <textarea id="noteBody" required style="min-height:70px" placeholder="Capture an idea or personal note…"></textarea>
         <div style="height:10px"></div>
-        <button type="submit">Save note</button>
+        <button type="submit">Save Note</button>
       </form>
-
       <div class="card">
         <div class="subhdr">
           <h2>Saved Notes (<span id="notesCount">0</span>)</h2>
           <select id="noteFilterCat" class="shrink" style="padding:6px 8px;font-size:12px">
-            <option value="">All</option>
-            <option>Idea</option>
-            <option>Personal</option>
-            <option>Meeting</option>
-            <option>Follow-up</option>
-            <option>Reference</option>
+            <option value="">All</option><option>Idea</option><option>Personal</option><option>Meeting</option><option>Follow-up</option><option>Reference</option>
           </select>
         </div>
         <div id="notesList"><p class="muted">No notes yet.</p></div>
@@ -280,31 +506,29 @@
     </div>
   </section>
 
-  <!-- ========== AI & STATS ========== -->
-  <section id="v-stats" class="view">
-    <!-- Offline Ask AI -->
-    <div class="card ai-card">
+  <!-- ==================== INSIGHTS ==================== -->
+  <section id="v-insights" class="view">
+    <div class="card ai-hero">
       <div class="subhdr">
-        <h2>✦ Ask AI (Offline Search & Q&A)</h2>
+        <h2>✦ Ask AI Anything</h2>
         <span class="muted" id="aiAskMeta">0 MB ready</span>
       </div>
       <div class="chips" id="aiAskChips">
-        <button type="button" class="chip" data-q="What did I do today?">Today's logs</button>
-        <button type="button" class="chip" data-q="What is pending or blocked?">Pending / Blocked</button>
-        <button type="button" class="chip" data-q="How are my habits today?">Habit check</button>
-        <button type="button" class="chip" data-q="Show my ideas and notes">My notes</button>
+        <button type="button" class="chip" data-q="What did I do today?">Today's work</button>
+        <button type="button" class="chip" data-q="How much did I spend this month?">Month spending</button>
+        <button type="button" class="chip" data-q="What are my active goals?">My goals</button>
+        <button type="button" class="chip" data-q="What is pending or blocked?">Pending tasks</button>
       </div>
       <div class="row">
-        <input id="aiAskInput" placeholder="Ask about any project, person, task, or habit…">
+        <input id="aiAskInput" placeholder="Ask about logs, ₹ expenses, goals, or habits…">
         <button type="button" class="shrink" id="btnAskAI">Ask</button>
       </div>
       <pre class="report-box" id="aiAskOutput" style="display:none"></pre>
     </div>
 
-    <!-- AI Summaries -->
     <div class="card">
       <div class="subhdr">
-        <h2>AI Summaries & Reports</h2>
+        <h2>AI Summaries &amp; Reports</h2>
         <span class="muted" id="reportEngineLbl">Offline ready</span>
       </div>
       <div class="row">
@@ -321,146 +545,268 @@
     <div class="kpis">
       <div class="kpi"><b id="kToday">–</b><span>Logged today</span></div>
       <div class="kpi"><b id="kWeek">–</b><span>Last 7 days</span></div>
-      <div class="kpi"><b id="kOpen">–</b><span>Open / in progress / blocked</span></div>
+      <div class="kpi"><b id="kOpen">–</b><span>Open items</span></div>
       <div class="kpi"><b id="kStreak">–</b><span>Day streak</span></div>
     </div>
-    <div class="card"><h2>Entries per day (last 14 days)</h2><div class="bars14" id="bars14"></div><div class="axis" id="axis14"></div></div>
-    <div class="card"><h2>Where your time went (last 30 days)</h2><div id="byProject"></div></div>
-    <div class="card"><h2>Open items by project</h2><div id="openByProject"></div></div>
+
+    <div class="card"><h2>Entries per day (14 days)</h2><div class="bars14" id="bars14"></div><div class="axis" id="axis14"></div></div>
+    <div class="card"><h2>Projects Breakdown</h2><div id="byProject"></div></div>
+    <div class="card"><h2>Open Items by Project</h2><div id="openByProject"></div></div>
     <div class="card">
-      <div class="subhdr">
-        <h2>Month-wise Master Summary</h2>
-        <span class="muted" id="monthwiseTotalLbl"></span>
-      </div>
+      <div class="subhdr"><h2>Month-wise Master Summary</h2><span class="muted" id="monthwiseTotalLbl"></span></div>
       <div id="monthwiseList"></div>
     </div>
-
     <div class="card">
-      <div class="subhdr">
-        <h2>Searchable History</h2>
-        <button class="ghost sm" id="btnRefreshStats" type="button">Sync</button>
-      </div>
+      <div class="subhdr"><h2>Searchable History</h2><button class="ghost sm" id="btnRefreshStats" type="button">Sync</button></div>
       <input id="historySearch" placeholder="Search recent + queued logs…" style="margin-bottom:8px">
       <div id="recent"></div>
     </div>
     <p class="muted" id="statsAge" style="text-align:center"></p>
   </section>
 
-  <!-- ========== SETTINGS ========== -->
-  <section id="v-settings" class="view">
-    <div class="card">
-      <h2>Connect to your Google Sheet</h2>
-      <label for="sUrl">Web app URL (ends in /exec)</label>
-      <input id="sUrl" placeholder="https://script.google.com/macros/s/.../exec">
-      <label for="sToken">App token</label>
-      <input id="sToken" placeholder="from setup() log">
-      <div style="height:12px"></div>
-      <button type="button" id="btnSaveSettings">Save and test</button>
-      <p class="muted" id="sResult"></p>
+  <!-- ==================== STUDIO (RESUME, LOGIN, SETTINGS) ==================== -->
+  <section id="v-studio" class="view">
+    <div class="seg" id="segStudio">
+      <button type="button" class="on" data-ssub="resume">Resume Studio</button>
+      <button type="button" data-ssub="account">Login &amp; Data</button>
+      <button type="button" data-ssub="ai">AI &amp; Themes</button>
     </div>
 
-    <div class="card ai-card">
-      <h2>✦ Connect Free AI (Gemini / Groq) or Paid (ChatGPT / Claude)</h2>
-      <p class="muted" style="margin:0 0 8px">Google Gemini &amp; Groq give <b>100% FREE API keys</b> (no card needed). Built-in 0 MB Smart AI &amp; WebGPU models are also always free with no key.</p>
-      <div class="chips" style="margin:0 0 6px">
-        <a class="chip" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="text-decoration:none">Get Free Gemini Key ↗</a>
-        <a class="chip" href="https://console.groq.com/keys" target="_blank" rel="noopener" style="text-decoration:none">Get Free Groq Key ↗</a>
-      </div>
-      <label for="cloudProvider">AI Provider</label>
-      <select id="cloudProvider">
-        <option value="none">Off (Use Free Offline AI only)</option>
-        <option value="gemini">Google Gemini — Free Tier (Recommended)</option>
-        <option value="groq">Groq Llama 3.3 — Free Tier</option>
-        <option value="openai">OpenAI ChatGPT (API key)</option>
-        <option value="claude">Anthropic Claude (API key)</option>
-      </select>
-      <label for="cloudModel">Model ID</label>
-      <input id="cloudModel" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-haiku-4-5">
-      <label for="cloudKey">API Key</label>
-      <input id="cloudKey" type="password" placeholder="Paste API key (kept private)">
-      <label for="cloudStorageMode">Where to store key</label>
-      <select id="cloudStorageMode">
-        <option value="account">Save privately in my Google account (via Apps Script)</option>
-        <option value="phone">Keep on this phone only</option>
-      </select>
-      <div style="height:10px"></div>
-      <div class="row">
-        <button type="button" id="btnSaveCloudAI">Save AI Connection</button>
-        <button type="button" class="ghost shrink" id="btnTestCloudAI">Test AI</button>
-      </div>
-      <p class="muted" id="cloudStatus" style="margin:8px 0 0"></p>
-      <div class="alert-err" id="cloudErr"></div>
-    </div>
+    <!-- Studio Sub: Live Web Resume Editor + Print PDF -->
+    <div id="ssub-resume">
+      <div class="card no-print" id="resumeEditorCard">
+        <div class="subhdr">
+          <h2>Live Resume Studio</h2>
+          <span class="muted" id="resSaveState">Synced</span>
+        </div>
+        <p class="muted" style="margin:0 0 8px">Edit any field below, use AI to polish bullets, save directly to your Google Sheet, and export a crisp A4 PDF.</p>
+        <div class="row" style="margin-bottom:10px">
+          <button type="button" id="btnSaveResume">Save to Sheet</button>
+          <button type="button" class="ok" id="btnPrintResume">Print / Save PDF</button>
+          <button type="button" class="ghost" id="btnExportPortfolio">✦ Portfolio JSON</button>
+          <button type="button" class="ghost shrink" id="btnResetResume">Reset</button>
+        </div>
 
-    <div class="card">
-      <h2>Offline AI &amp; Space Manager</h2>
-      <p class="muted" id="storageStatus" style="margin:0 0 8px">Checking browser storage &amp; WebGPU…</p>
-      <label for="aiModelSelect">Offline Fallback / Local LLM</label>
-      <select id="aiModelSelect"></select>
-      <div class="prog-wrap" id="aiProgWrap" style="display:none"><div class="prog-bar" id="aiProgBar"></div></div>
-      <p class="muted" id="aiStatusText" style="margin:6px 0 10px"></p>
-      <div class="alert-err" id="aiErrBox"></div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" id="btnLoadLLM">Enable / Download Selected</button>
-        <button type="button" class="danger shrink" id="btnClearLLM" title="Free phone storage">Free Space</button>
+        <label for="resName">Full Name</label>
+        <input id="resName">
+        <label for="resHeadline">Headline</label>
+        <input id="resHeadline">
+        <label for="resContact">Contact Line</label>
+        <input id="resContact">
+        <label for="resSummary">Professional Summary</label>
+        <textarea id="resSummary" style="min-height:70px"></textarea>
+
+        <label for="resExpBullets">Sapio Analytics Experience Bullets (one per line)</label>
+        <textarea id="resExpBullets" style="min-height:130px"></textarea>
+        <button type="button" class="ghost sm" id="btnPolishSummary" style="margin-top:6px">✦ AI Polish Summary</button>
+
+        <label for="resOtherExp">Prior Experience (one per line: Role | Company | Dates | Highlights)</label>
+        <textarea id="resOtherExp" style="min-height:66px"></textarea>
+        <label for="resEducation">Education (one per line)</label>
+        <textarea id="resEducation" style="min-height:66px"></textarea>
+        <label for="resSkills">Skills &amp; Tools (one category per line)</label>
+        <textarea id="resSkills" style="min-height:66px"></textarea>
+        <label for="resProjects">Key Projects (one per line)</label>
+        <textarea id="resProjects" style="min-height:56px"></textarea>
+        <label for="resAwards">Awards &amp; Certifications (one per line)</label>
+        <textarea id="resAwards" style="min-height:66px"></textarea>
+      </div>
+
+      <div class="card" style="padding:12px">
+        <div class="subhdr no-print" style="margin-bottom:8px">
+          <h3>Live A4 Resume Preview</h3>
+          <span class="muted">Updates as you type</span>
+        </div>
+        <div class="resume-paper" id="resumePrintArea"></div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>Colors, Themes &amp; Defaults</h2>
-      <label>Color Palette</label>
-      <div class="swatch-grid" id="paletteSwatches">
-        <button type="button" class="swatch-btn" data-pal="ocean"><span class="swatch-dot" style="background:linear-gradient(135deg,#1e3a8a,#0ea5e9)"></span>Ocean</button>
-        <button type="button" class="swatch-btn" data-pal="aurora"><span class="swatch-dot" style="background:linear-gradient(135deg,#065f46,#14b8a6)"></span>Aurora</button>
-        <button type="button" class="swatch-btn" data-pal="sunset"><span class="swatch-dot" style="background:linear-gradient(135deg,#db2777,#f97316)"></span>Sunset</button>
-        <button type="button" class="swatch-btn" data-pal="plum"><span class="swatch-dot" style="background:linear-gradient(135deg,#4c1d95,#ec4899)"></span>Plum</button>
-        <button type="button" class="swatch-btn" data-pal="midnight"><span class="swatch-dot" style="background:linear-gradient(135deg,#0f172a,#22d3ee)"></span>Midnight</button>
+    <!-- Studio Sub: Direct Login, PIN & Data -->
+    <div id="ssub-account" style="display:none">
+      <div class="card">
+        <h2>Direct Google Sheet Login</h2>
+        <p class="muted" style="margin:0 0 8px">Sign in with your Google Apps Script Web App URL and token to sync logs, money, goals, and resume from any browser.</p>
+        <label for="sUrl">Web app URL (ends in /exec)</label>
+        <input id="sUrl" placeholder="https://script.google.com/macros/s/.../exec">
+        <label for="sToken">App token</label>
+        <input id="sToken" type="password" placeholder="from setup() log">
+        <div style="height:12px"></div>
+        <div class="row">
+          <button type="button" id="btnSaveSettings">Sign In &amp; Sync</button>
+          <button type="button" class="danger shrink" id="btnSignOut">Sign Out</button>
+        </div>
+        <p class="muted" id="sResult" style="margin:8px 0 0"></p>
       </div>
-      <label for="themeSelect">Light / Dark Mode</label>
-      <select id="themeSelect">
-        <option value="auto">System Auto</option>
-        <option value="light">Light Mode</option>
-        <option value="dark">Dark Mode</option>
-      </select>
-      <label for="dRole">Default role</label><select id="dRole"></select>
-      <label for="dStatus">Default status</label><select id="dStatus"></select>
-      <label for="dReminder">Daily log reminder time</label>
-      <div class="row">
-        <input type="time" id="dReminder">
-        <button type="button" class="ghost shrink" id="btnEnableNotifs">Allow Alerts</button>
+
+      <div class="card">
+        <h2>Quick App PIN Lock (Optional)</h2>
+        <p class="muted" style="margin:0 0 8px">Protect your personal finance, notes, and logs on shared browsers with a 4-digit PIN.</p>
+        <div class="row">
+          <input id="pinInput" type="password" maxlength="6" placeholder="4-digit PIN (leave empty to disable)">
+          <button type="button" class="ghost shrink" id="btnSavePin">Set PIN</button>
+        </div>
       </div>
-      <div style="height:12px"></div>
-      <button type="button" class="ghost" id="btnSaveDefaults">Save defaults</button>
+
+      <div class="card">
+        <h2>Master Data, Training &amp; Backup</h2>
+        <p class="muted" id="seedStatusLbl" style="margin:0 0 8px">Checking master training data…</p>
+        <div class="row" style="margin-bottom:8px">
+          <button type="button" class="ghost" id="btnImportFile">Import CSV / JSON</button>
+          <button type="button" class="ghost" id="btnReloadSeed">Load Master Seed</button>
+        </div>
+        <input type="file" id="importFileInput" accept=".json,.csv" style="display:none">
+        <div class="row">
+          <button type="button" class="ghost" id="btnExportJson">Export JSON</button>
+          <button type="button" class="ghost" id="btnExportCsv">Export CSV</button>
+          <button type="button" class="ghost shrink" id="btnForceUpdate">Reload App</button>
+        </div>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Master Data, Training &amp; Backup</h2>
-      <p class="muted" id="seedStatusLbl" style="margin:0 0 8px">Checking master training data…</p>
-      <div class="row" style="margin-bottom:8px">
-        <button type="button" class="ghost" id="btnImportFile">Import CSV / JSON</button>
-        <button type="button" class="ghost" id="btnReloadSeed">Load Master Seed</button>
+    <!-- Studio Sub: AI Keys, Offline LLM & Calm Themes -->
+    <div id="ssub-ai" style="display:none">
+      <div class="card ai-hero">
+        <h2>✦ Free &amp; Cloud AI (Gemini / Groq / ChatGPT / Claude)</h2>
+        <p class="muted" style="margin:0 0 8px">Google Gemini &amp; Groq give <b>100% free API keys</b>. Built-in 0 MB Smart AI &amp; WebGPU models also work free with no key.</p>
+        <div class="chips" style="margin:0 0 6px">
+          <a class="chip" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get Free Gemini Key ↗</a>
+          <a class="chip" href="https://console.groq.com/keys" target="_blank" rel="noopener">Get Free Groq Key ↗</a>
+        </div>
+        <label for="cloudProvider">AI Provider</label>
+        <select id="cloudProvider">
+          <option value="none">Off (Free Offline AI only)</option>
+          <option value="gemini">Google Gemini — Free Tier (Recommended)</option>
+          <option value="groq">Groq Llama 3.3 — Free Tier</option>
+          <option value="openai">OpenAI ChatGPT</option>
+          <option value="claude">Anthropic Claude</option>
+        </select>
+        <label for="cloudModel">Model ID</label>
+        <input id="cloudModel" placeholder="e.g. gemini-2.5-flash">
+        <label for="cloudKey">API Key</label>
+        <input id="cloudKey" type="password" placeholder="Paste API key">
+        <label for="cloudStorageMode">Where to store key</label>
+        <select id="cloudStorageMode">
+          <option value="account">Save privately in my Google account</option>
+          <option value="phone">Keep in this browser only</option>
+        </select>
+        <div style="height:10px"></div>
+        <div class="row">
+          <button type="button" id="btnSaveCloudAI">Save AI Connection</button>
+          <button type="button" class="ghost shrink" id="btnTestCloudAI">Test AI</button>
+        </div>
+        <p class="muted" id="cloudStatus" style="margin:8px 0 0"></p>
+        <div class="alert-err" id="cloudErr"></div>
       </div>
-      <input type="file" id="importFileInput" accept=".json,.csv" style="display:none">
-      <div class="row">
-        <button type="button" class="ghost" id="btnExportJson">Export JSON</button>
-        <button type="button" class="ghost" id="btnExportCsv">Export CSV</button>
-        <button type="button" class="ghost shrink" id="btnForceUpdate">Reload App</button>
+
+      <div class="card">
+        <h2>Offline AI &amp; Space Manager</h2>
+        <p class="muted" id="storageStatus" style="margin:0 0 8px">Checking browser storage &amp; WebGPU…</p>
+        <label for="aiModelSelect">Offline Fallback / Local LLM</label>
+        <select id="aiModelSelect"></select>
+        <div class="prog-wrap" id="aiProgWrap" style="display:none"><div class="prog-bar" id="aiProgBar"></div></div>
+        <p class="muted" id="aiStatusText" style="margin:6px 0 10px"></p>
+        <div class="alert-err" id="aiErrBox"></div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="btnLoadLLM">Enable / Download Selected</button>
+          <button type="button" class="danger shrink" id="btnClearLLM">Free Space</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Calm Themes &amp; Defaults</h2>
+        <label>Palette (Headspace &amp; Minimal Inspired)</label>
+        <div class="swatch-grid" id="paletteSwatches">
+          <button type="button" class="swatch-btn" data-pal="sand"><span class="swatch-dot" style="background:linear-gradient(135deg,#e06d3b,#f29d4b)"></span>Calm Sand</button>
+          <button type="button" class="swatch-btn" data-pal="minimal"><span class="swatch-dot" style="background:linear-gradient(135deg,#4f46e5,#ec4899)"></span>Minimal</button>
+          <button type="button" class="swatch-btn" data-pal="aurora"><span class="swatch-dot" style="background:linear-gradient(135deg,#059669,#14b8a6)"></span>Aurora</button>
+          <button type="button" class="swatch-btn" data-pal="ocean"><span class="swatch-dot" style="background:linear-gradient(135deg,#2563eb,#0ea5e9)"></span>Ocean</button>
+          <button type="button" class="swatch-btn" data-pal="midnight"><span class="swatch-dot" style="background:linear-gradient(135deg,#0f172a,#38bdf8)"></span>Midnight</button>
+        </div>
+        <label for="themeSelect">Light / Dark Mode</label>
+        <select id="themeSelect">
+          <option value="light">Light Mode (Calm)</option>
+          <option value="auto">System Auto</option>
+          <option value="dark">Dark Mode</option>
+        </select>
+        <label for="dRole">Default Work Role</label><select id="dRole"></select>
+        <label for="dStatus">Default Work Status</label><select id="dStatus"></select>
+        <label for="dReminder">Daily Check-in Reminder</label>
+        <div class="row">
+          <input type="time" id="dReminder">
+          <button type="button" class="ghost shrink" id="btnEnableNotifs">Allow Alerts</button>
+        </div>
+        <div style="height:12px"></div>
+        <button type="button" class="ghost" id="btnSaveDefaults">Save Defaults</button>
       </div>
     </div>
-
-    <p class="muted" style="text-align:center">Work Log AI v2.4 · Trained on 1,413 Master Tasks</p>
+    <p class="muted" style="text-align:center">Dipraj OS v3.0 · Calm SuperApp &amp; Web Studio</p>
   </section>
 </main>
 
-<nav>
-  <button class="on" data-v="log"><span class="ico">✎</span>Log</button>
-  <button data-v="tasks"><span class="ico">☑</span>Tasks</button>
-  <button data-v="track"><span class="ico">✦</span>Track</button>
-  <button data-v="stats"><span class="ico">▤</span>AI & Stats</button>
-  <button data-v="settings"><span class="ico">⚙</span>Settings</button>
+<!-- ==================== NAVIGATION (Bottom Mobile / Sidebar Web) ==================== -->
+<nav class="app-nav">
+  <div class="nav-brand"><span class="nav-brand-dot"></span>Dipraj OS</div>
+  <button class="on" data-v="home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    <span>Home</span>
+  </button>
+  <button data-v="work">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <span>Work</span>
+  </button>
+  <button data-v="life">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+    <span>Life</span>
+  </button>
+  <button data-v="insights">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20v-4"/></svg>
+    <span>Insights</span>
+  </button>
+  <button data-v="studio">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+    <span>Studio</span>
+  </button>
 </nav>
-<div id="toast"></div>
 
+<!-- ==================== MODALS (Entry Editor & PIN Unlock) ==================== -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-card" id="editModalCard" style="display:none">
+    <div class="subhdr">
+      <h2 id="editModalTitle">Edit Work Entry</h2>
+      <button type="button" class="ghost sm" id="btnCloseEditModal">Close</button>
+    </div>
+    <input type="hidden" id="edId">
+    <label for="edDesc">Description</label>
+    <textarea id="edDesc" style="min-height:70px"></textarea>
+    <label for="edProj">Project</label>
+    <select id="edProj"></select>
+    <label for="edPillar">Pillar</label>
+    <input id="edPillar">
+    <div class="row">
+      <div><label for="edStatus">Status</label><select id="edStatus"></select></div>
+      <div><label for="edDate">Date</label><input type="date" id="edDate"></div>
+    </div>
+    <label for="edRole">Role</label>
+    <select id="edRole"></select>
+    <label for="edRemarks">Remarks</label>
+    <input id="edRemarks">
+    <div style="height:12px"></div>
+    <div class="row">
+      <button type="button" id="btnSaveEditedEntry">Save Changes to Sheet</button>
+      <button type="button" class="danger shrink" id="btnDeleteEditedEntry">Delete Row</button>
+    </div>
+  </div>
+
+  <div class="modal-card" id="pinModalCard" style="display:none">
+    <h2>Enter App PIN</h2>
+    <p class="muted" style="margin:0 0 10px">Unlock Dipraj OS</p>
+    <input id="pinUnlockInput" type="password" maxlength="6" placeholder="PIN">
+    <div style="height:10px"></div>
+    <button type="button" id="btnUnlockPin">Unlock</button>
+  </div>
+</div>
+
+<div id="toast"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

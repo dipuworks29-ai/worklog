@@ -750,7 +750,7 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
 
   const ql = q.toLowerCase();
   const qTokens = tokenize(q);
-  const { entries = [], openTasks = [], notes = [], habits = [], habitLogs = [], checkins = [], todayStr = '' } = ctx || {};
+  const { entries = [], openTasks = [], notes = [], habits = [], habitLogs = [], checkins = [], finance = [], goals = [], todayStr = '' } = ctx || {};
 
   const hits = [];
 
@@ -789,6 +789,28 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
     }
   }
 
+  for (const f of finance) {
+    const text = `${f.type || ''} ${f.category || ''} ${f.mode || ''} ${f.note || ''}`;
+    const tl = text.toLowerCase();
+    let score = 0;
+    for (const tok of qTokens) if (tl.includes(tok)) score += 3;
+    if (/\b(spend|spent|expense|expenses|income|money|budget|salary|stipend|invest|rupee|rs|inr)\b/i.test(ql)) score += 4;
+    if (score > 0) {
+      hits.push({ kind: f.type || 'Finance', score, date: f.date || '', title: `₹${f.amount} · ${f.category} (${f.mode}) — ${f.note || 'No note'}` });
+    }
+  }
+
+  for (const g of goals) {
+    const text = `${g.type || ''} ${g.category || ''} ${g.title || ''} ${g.status || ''} ${g.notes || ''}`;
+    const tl = text.toLowerCase();
+    let score = 0;
+    for (const tok of qTokens) if (tl.includes(tok)) score += 4;
+    if (/\b(goal|goals|milestone|milestones|target|progress)\b/i.test(ql)) score += 4;
+    if (score > 0) {
+      hits.push({ kind: g.type || 'Goal', score, date: g.targetDate || '', title: `${g.title} — ${g.progress}% (${g.status})` });
+    }
+  }
+
   hits.sort((a, b) => b.score - a.score);
   const topHits = hits.slice(0, 10);
 
@@ -803,6 +825,15 @@ export async function answerQuestionOffline(question, ctx, preferredModelId = 's
     if (todayCi) {
       lines.push(`Today's check-in: Mood ${todayCi.mood || '-'}/5, Energy ${todayCi.energy || '-'}/5.`);
     }
+  }
+
+  if (/\b(spend|spent|expense|income|money|budget|salary|stipend|invest|saving)\b/i.test(ql)) {
+    const ym = todayStr.slice(0, 7);
+    const mFin = finance.filter(f => (f.date || '').startsWith(ym));
+    const inc = mFin.filter(f => f.type === 'Income').reduce((s, f) => s + Number(f.amount || 0), 0);
+    const exp = mFin.filter(f => f.type === 'Expense').reduce((s, f) => s + Number(f.amount || 0), 0);
+    const inv = mFin.filter(f => f.type === 'Investment').reduce((s, f) => s + Number(f.amount || 0), 0);
+    lines.push(`This month (${ym}): Income ₹${inc.toLocaleString('en-IN')} · Expense ₹${exp.toLocaleString('en-IN')} · Invested ₹${inv.toLocaleString('en-IN')} · Net ₹${(inc - exp).toLocaleString('en-IN')}.`);
   }
 
   if (topHits.length) {
@@ -867,6 +898,137 @@ export async function draftFollowUpMessage(task, preferredModelId = 'smart-0mb',
 
   return {
     message: llm.text || fallbackMsg,
+    engine: llm.text ? llm.engine : 'Instant Smart AI (0 MB)',
+    warning: llm.warning || ''
+  };
+}
+
+// ============================================================================
+// Universal SuperApp Capture (Work Log | Finance | Goal/Milestone | Note)
+// ============================================================================
+
+export function smartParseFinance(rawText, today = '') {
+  const text = String(rawText || '').trim();
+  const lower = text.toLowerCase();
+  const amtMatch = text.match(/(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
+  const amount = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : 0;
+
+  let type = 'Expense';
+  if (/\b(received|earned|salary|stipend|income|credited|got\s+paid|refund|freelance|bonus)\b/i.test(lower)) {
+    type = 'Income';
+  } else if (/\b(invested|sip|mutual\s*fund|fd|stocks|nps|ppf|gold|savings)\b/i.test(lower)) {
+    type = 'Investment';
+  }
+
+  let category = type === 'Income' ? 'Salary / Stipend' : type === 'Investment' ? 'SIP / Savings' : 'Other';
+  if (type === 'Expense') {
+    if (/\b(uber|ola|auto|cab|metro|train|bus|petrol|fuel|flight|travel|rickshaw|rapido)\b/i.test(lower)) category = 'Transport';
+    else if (/\b(lunch|dinner|breakfast|coffee|tea|chai|zomato|swiggy|food|snack|grocery|groceries|meal|restaurant)\b/i.test(lower)) category = 'Food & Dining';
+    else if (/\b(rent|wifi|internet|recharge|electricity|bill|gas|water|broadband|mobile)\b/i.test(lower)) category = 'Bills & Rent';
+    else if (/\b(amazon|flipkart|clothes|shoes|shirt|shopping|order|gadget)\b/i.test(lower)) category = 'Shopping';
+    else if (/\b(doctor|medicine|pharmacy|gym|health|medical|protein)\b/i.test(lower)) category = 'Health';
+    else if (/\b(course|book|udemy|chatgpt|claude|gemini|software|domain|hosting)\b/i.test(lower)) category = 'Learning & Tools';
+  } else if (type === 'Income') {
+    if (/\b(freelance|client|consulting)\b/i.test(lower)) category = 'Freelance';
+    else if (/\b(refund|cashback)\b/i.test(lower)) category = 'Refund / Cashback';
+  }
+
+  let mode = 'UPI';
+  if (/\b(cash)\b/i.test(lower)) mode = 'Cash';
+  else if (/\b(card|credit|debit)\b/i.test(lower)) mode = 'Card';
+  else if (/\b(bank|neft|imps|transfer|account)\b/i.test(lower)) mode = 'Bank';
+
+  return {
+    kind: 'finance',
+    type,
+    amount,
+    category,
+    mode,
+    date: today,
+    note: cleanDescription(text),
+    engine: 'Instant Smart AI (0 MB)'
+  };
+}
+
+export function smartParseGoal(rawText) {
+  const text = String(rawText || '').trim();
+  const lower = text.toLowerCase();
+  const isMilestone = /\b(milestone|achieved|completed|crossed|won|reached|hit)\b/i.test(lower) && !/^goal:/i.test(lower);
+  let category = 'Career';
+  if (/\b(save|lakhs?|crore|rupee|₹|invest|salary|income|debt|budget)\b/i.test(lower)) category = 'Finance';
+  else if (/\b(run|kg|gym|workout|health|weight|sleep|meditat)\b/i.test(lower)) category = 'Health';
+  else if (/\b(learn|course|cert|python|sql|power bi|book|read)\b/i.test(lower)) category = 'Learning';
+  else if (/\b(home|family|trip|personal|travel)\b/i.test(lower)) category = 'Personal';
+
+  const title = text.replace(/^(goal|milestone)\s*[:\-]\s*/i, '').trim();
+  return {
+    kind: 'goal',
+    type: isMilestone ? 'Milestone' : 'Goal',
+    category,
+    title: cleanDescription(title),
+    progress: isMilestone ? 100 : 0,
+    status: isMilestone ? 'Achieved' : 'Active',
+    engine: 'Instant Smart AI (0 MB)'
+  };
+}
+
+export async function classifyUniversalCapture(rawText, meta, defaults = {}, preferredModelId = 'smart-0mb', onProgress, aiContext = {}, today = '') {
+  const text = String(rawText || '').trim();
+  const lower = text.toLowerCase();
+
+  // Heuristic fast-path detection
+  const looksFinance = /^(expense|income|spent|paid|bought|received|invested)\b/i.test(lower) ||
+    (/(?:₹|rs\.?|inr)\s*\d+/i.test(lower) && /\b(spent|paid|bought|uber|ola|lunch|dinner|bill|rent|received|stipend|salary|sip|invested|chai|coffee|auto|cab)\b/i.test(lower)) ||
+    (/\b(spent|paid|received|invested)\s+\d+/i.test(lower));
+
+  const looksGoal = /^(goal|milestone)\s*[:\-]/i.test(lower);
+
+  if (looksFinance) {
+    const fin = smartParseFinance(text, today);
+    const llm = await runLLMCompletion({
+      systemPrompt: 'Extract finance transaction JSON: { type: "Expense"|"Income"|"Investment", amount: number, category: string, mode: "UPI"|"Card"|"Cash"|"Bank", note: string }. Return ONLY JSON.',
+      userPrompt: text,
+      temperature: 0.1,
+      maxTokens: 120,
+      preferredModelId,
+      aiContext,
+      onProgress
+    });
+    if (llm.text) {
+      try {
+        const m = llm.text.match(/\{[\s\S]*\}/);
+        if (m) {
+          const p = JSON.parse(m[0]);
+          return { ...fin, ...p, amount: Number(p.amount) || fin.amount, kind: 'finance', engine: llm.engine };
+        }
+      } catch { /* keep deterministic */ }
+    }
+    return fin;
+  }
+
+  if (looksGoal) {
+    return smartParseGoal(text);
+  }
+
+  const batch = await parseBatchNotesWithAI(text, meta, defaults, preferredModelId, onProgress, aiContext);
+  if (!batch.isBatch && batch.items[0]?.suggestedKind === 'note') {
+    return { kind: 'note', data: batch.items[0], engine: batch.items[0].engine };
+  }
+  return { kind: 'worklog', batch };
+}
+
+export async function polishResumeBulletWithAI(bulletText, roleContext = '', preferredModelId = 'smart-0mb', aiContext = {}) {
+  const clean = cleanDescription(bulletText);
+  const llm = await runLLMCompletion({
+    systemPrompt: 'Rewrite this resume bullet to be concise, ATS-friendly, impact-driven, starting with a strong action verb and preserving all numbers accurately. Return ONLY the improved single bullet text without quotes.',
+    userPrompt: `Role context: ${roleContext}\nBullet: ${clean}`,
+    temperature: 0.25,
+    maxTokens: 140,
+    preferredModelId,
+    aiContext
+  });
+  return {
+    text: llm.text ? llm.text.replace(/^[-•*]\s*/, '').trim() : clean,
     engine: llm.text ? llm.engine : 'Instant Smart AI (0 MB)',
     warning: llm.warning || ''
   };

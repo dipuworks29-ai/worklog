@@ -1,12 +1,12 @@
 {
-  "name": "Work Log AI",
-  "short_name": "Work Log",
-  "description": "Offline-first AI daily work log, tasks, notes & habits synced to Google Sheets",
+  "name": "Dipraj OS · Work, Money & Goals",
+  "short_name": "Dipraj OS",
+  "description": "Calm offline-first AI SuperApp for work logs, money, goals, milestones, habits & live resume studio",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f9",
-  "theme_color": "#1f3a5f",
+  "background_color": "#faf7f2",
+  "theme_color": "#faf7f2",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
